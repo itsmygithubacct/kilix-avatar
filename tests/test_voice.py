@@ -79,7 +79,7 @@ class FakeVoice:
                     return {"ok": True, "state": "unknown", "turn": ""}
                 record["polls"] += 1
                 if self.fail_playback:
-                    record.update(state="failed", error="Synthetic sink failure", playing=False)
+                    record.update(state="failed", detail="Synthetic sink failure", playing=False)
                 elif self.invalid_state:
                     record.update(state="unsupported", playing=True)
                 elif self.release and record["polls"] >= 2:
@@ -209,6 +209,9 @@ class SpeechTests(unittest.TestCase):
         self.wait_for(lambda: any(event[1] == "error" for event in events))
         self.assertEqual(len(client.turns), 1)
         self.assertTrue(scheduler.failed)
+        # The daemon's own reason reaches the user, not a generic message.
+        self.assertIn("Synthetic sink failure",
+                      next(event[2] for event in events if event[1] == "error"))
 
     def test_unknown_lifecycle_fails_promptly_and_cancels_own_turn(self):
         client = FakeVoice()

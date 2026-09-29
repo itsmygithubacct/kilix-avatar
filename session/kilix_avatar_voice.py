@@ -382,7 +382,9 @@ class SpeechScheduler:
                     self.active_turn = self.active_utterance = ""
                     return
                 if state in ("cancelled", "superseded", "failed", "expired", "unknown"):
-                    raise VoiceError(reply.get("error") or f"Speech {state}; automatic speech stopped")
+                    # The daemon reports a turn's reason in `detail`.
+                    raise VoiceError(reply.get("detail") or reply.get("error")
+                                     or f"Speech {state}; automatic speech stopped")
                 if state not in ("preparing", "speaking"):
                     raise VoiceError("Voice service returned an unsupported lifecycle state")
                 if time.monotonic() - started > 120:
