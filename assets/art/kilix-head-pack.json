@@ -1,0 +1,935 @@
+{
+  "authoring": {
+    "base_prompt_summaries": [
+      "derive one canonical Kilix master from the three bound references",
+      "convert the avatar to an isolated head and remove cheek checker markings",
+      "remove the forehead glasses/visor and reconstruct natural flame-orange fur",
+      "preserve transparent alpha, clean cheeks, and the glasses-free identity for every variant"
+    ],
+    "method": "identity-preserving image edits against one approved master",
+    "model_identity": "not exposed by the built-in tool",
+    "prompt_record": "concise public summaries; raw generations and narrative review remain private",
+    "requested_variants": {
+      "effects": {
+        "embers-a": "sparse side ember pattern A",
+        "embers-b": "sparse side ember pattern B",
+        "embers-c": "upper arc ember pattern",
+        "embers-d": "lower drifting ember pattern",
+        "embers-none": "no detached embers"
+      },
+      "emotions": {
+        "concern": "raised inner brows, softened eyelids, worried mouth",
+        "determination": "focused eyes, inward lowered brows, firm mouth",
+        "excitement": "raised brows, bright gaze, modest delighted open smile",
+        "joy": "warm eyes, lifted brows and cheeks, closed smile",
+        "neutral": "approved calm, attentive identity master",
+        "sadness": "sorrowful brows, lowered gaze, gentle frown",
+        "surprise": "raised brows, fully open eyes, small round mouth",
+        "thoughtful": "asymmetric brow, upward side gaze, contemplative mouth and ear"
+      },
+      "eyes": {
+        "closed": "fully closed neutral eyelids",
+        "gaze-left": "both pupils shifted toward image-left",
+        "gaze-right": "both pupils shifted toward image-right",
+        "open": "approved neutral open eyes",
+        "soft-half": "relaxed half-open eyelids"
+      },
+      "motion": {
+        "ear-cock-left": "image-left ear subtly tilted outward",
+        "ear-cock-right": "image-right ear subtly tilted outward",
+        "ears-back": "both ears modestly rotated backward and outward",
+        "ears-perked": "both ears subtly upright and forward",
+        "ears-relaxed": "approved neutral ear pose",
+        "forelock-high": "taller, brighter yellow-core forelock",
+        "forelock-left": "upper forelock flicker toward image-left",
+        "forelock-low": "shorter, dimmer ember-orange forelock",
+        "forelock-medium": "approved neutral forelock",
+        "forelock-right": "upper forelock flicker toward image-right"
+      },
+      "visemes": {
+        "closed-mbp": "compressed bilabial M/B/P closure",
+        "open-ah": "medium vertical A/AA/AH opening",
+        "rest": "approved neutral closed mouth",
+        "round-ouwq": "compact rounded O/U/W/Q opening",
+        "teeth-fv": "lower lip against upper front teeth for F/V",
+        "tongue-lth": "tongue tip at upper front incisors for L/TH",
+        "wide-ei": "wide shallow E/EE/I opening"
+      }
+    },
+    "tool": "OpenAI Codex built-in image-generation tool"
+  },
+  "character_id": "legend.kilix",
+  "files": [
+    {
+      "alpha": true,
+      "bytes": 1055341,
+      "height": 1254,
+      "mode": "RGBA",
+      "path": "assets/art/source/kilix/effects/embers-a.png",
+      "role": "generated-master",
+      "sha256": "6fa0dc35a6dda187d0034360ca7aa699d3f3bc9a84142ba4d3c3fdd514eb82be",
+      "width": 1254
+    },
+    {
+      "alpha": true,
+      "bytes": 943131,
+      "height": 1254,
+      "mode": "RGBA",
+      "path": "assets/art/source/kilix/effects/embers-b.png",
+      "role": "generated-master",
+      "sha256": "699ba7edde41fa72fc23778416330e97ffb220651199bf4e67b969de0ed0bcdb",
+      "width": 1254
+    },
+    {
+      "alpha": true,
+      "bytes": 1013920,
+      "height": 1206,
+      "mode": "RGBA",
+      "path": "assets/art/source/kilix/effects/embers-c.png",
+      "role": "generated-master",
+      "sha256": "a090773a66d44d69bd29f132f55f282abdac1775d68c09b9a6111694e6052190",
+      "width": 1305
+    },
+    {
+      "alpha": true,
+      "bytes": 1064465,
+      "height": 1254,
+      "mode": "RGBA",
+      "path": "assets/art/source/kilix/effects/embers-d.png",
+      "role": "generated-master",
+      "sha256": "77d3809d38d6c1c67d8359215fd53c4b6e3734019c690f72e681ca92ebdfafce",
+      "width": 1254
+    },
+    {
+      "alpha": true,
+      "bytes": 1140665,
+      "height": 1199,
+      "mode": "RGBA",
+      "path": "assets/art/source/kilix/effects/embers-none.png",
+      "role": "generated-master",
+      "sha256": "c671dfa9a3e15a39a2beedab115b9934b0f344528365b55d30a1eff5dd78aa34",
+      "width": 1312
+    },
+    {
+      "alpha": true,
+      "bytes": 1140616,
+      "height": 1203,
+      "mode": "RGBA",
+      "path": "assets/art/source/kilix/emotions/concern.png",
+      "role": "generated-master",
+      "sha256": "45ccf13453e1684bea5c640947b6a47e04fab0ec8f53bba5201eb40f3dd2c4f7",
+      "width": 1307
+    },
+    {
+      "alpha": true,
+      "bytes": 1133205,
+      "height": 1206,
+      "mode": "RGBA",
+      "path": "assets/art/source/kilix/emotions/determination.png",
+      "role": "generated-master",
+      "sha256": "90b315b937579fc0b8c5b645e3778117bdd28ffe16749c33fc4fad02d9d25e0a",
+      "width": 1304
+    },
+    {
+      "alpha": true,
+      "bytes": 1122231,
+      "height": 1203,
+      "mode": "RGBA",
+      "path": "assets/art/source/kilix/emotions/excitement.png",
+      "role": "generated-master",
+      "sha256": "7f9015fdb4787c7dd706c184e596ddffc3e99cffcdedfeb39a4f7071aa1d1a4d",
+      "width": 1307
+    },
+    {
+      "alpha": true,
+      "bytes": 1090327,
+      "height": 1212,
+      "mode": "RGBA",
+      "path": "assets/art/source/kilix/emotions/joy.png",
+      "role": "generated-master",
+      "sha256": "1a0f5c3f3b86c6562f3f4f4960e919a48cccebabbb3e0aec5f71636ee161315d",
+      "width": 1297
+    },
+    {
+      "alpha": true,
+      "bytes": 1140665,
+      "height": 1199,
+      "mode": "RGBA",
+      "path": "assets/art/source/kilix/emotions/neutral.png",
+      "role": "generated-master",
+      "sha256": "c671dfa9a3e15a39a2beedab115b9934b0f344528365b55d30a1eff5dd78aa34",
+      "width": 1312
+    },
+    {
+      "alpha": true,
+      "bytes": 1155792,
+      "height": 1206,
+      "mode": "RGBA",
+      "path": "assets/art/source/kilix/emotions/sadness.png",
+      "role": "generated-master",
+      "sha256": "b7ccbbab20aa641b456cd20f074ed60f75f912dfcfb4256b76a37a4b1de30f6b",
+      "width": 1304
+    },
+    {
+      "alpha": true,
+      "bytes": 1160313,
+      "height": 1202,
+      "mode": "RGBA",
+      "path": "assets/art/source/kilix/emotions/surprise.png",
+      "role": "generated-master",
+      "sha256": "b50b011355a9be14bf3d5e0776798f678dfad900f62b07ac23ab10d9ede54275",
+      "width": 1308
+    },
+    {
+      "alpha": true,
+      "bytes": 1102080,
+      "height": 1254,
+      "mode": "RGBA",
+      "path": "assets/art/source/kilix/emotions/thoughtful.png",
+      "role": "generated-master",
+      "sha256": "b8b8d46c77541998070f41ffb73c963a829c6af67bd1cd759d43cc070b1cc99c",
+      "width": 1254
+    },
+    {
+      "alpha": true,
+      "bytes": 1113605,
+      "height": 1212,
+      "mode": "RGBA",
+      "path": "assets/art/source/kilix/eyes/closed.png",
+      "role": "generated-master",
+      "sha256": "b8252c1ce909ffa49b5b302a8aa86cefc114c4860ebc70563ad441486c59f64d",
+      "width": 1297
+    },
+    {
+      "alpha": true,
+      "bytes": 1104003,
+      "height": 1203,
+      "mode": "RGBA",
+      "path": "assets/art/source/kilix/eyes/gaze-left.png",
+      "role": "generated-master",
+      "sha256": "80dfca21ee169ec2e755b21121d7191d58b91f0d52ac6d2b181e4e49da9d053d",
+      "width": 1308
+    },
+    {
+      "alpha": true,
+      "bytes": 1089352,
+      "height": 1204,
+      "mode": "RGBA",
+      "path": "assets/art/source/kilix/eyes/gaze-right.png",
+      "role": "generated-master",
+      "sha256": "bdd0ee3b54706f3014530bc9d16f96d24da5b1cd79063a3b9e7118e307ae1784",
+      "width": 1306
+    },
+    {
+      "alpha": true,
+      "bytes": 1140665,
+      "height": 1199,
+      "mode": "RGBA",
+      "path": "assets/art/source/kilix/eyes/open.png",
+      "role": "generated-master",
+      "sha256": "c671dfa9a3e15a39a2beedab115b9934b0f344528365b55d30a1eff5dd78aa34",
+      "width": 1312
+    },
+    {
+      "alpha": true,
+      "bytes": 1064009,
+      "height": 1207,
+      "mode": "RGBA",
+      "path": "assets/art/source/kilix/eyes/soft-half.png",
+      "role": "generated-master",
+      "sha256": "174592392fef6394c5cfacd7ab875fac6e4026cca676d3cf708864ce80b67ed5",
+      "width": 1303
+    },
+    {
+      "alpha": true,
+      "bytes": 1126381,
+      "height": 1207,
+      "mode": "RGBA",
+      "path": "assets/art/source/kilix/motion/ear-cock-left.png",
+      "role": "generated-master",
+      "sha256": "0940dafb1da92048cac17070993e3c3a0d84512691cd3658e13eab31a88f9888",
+      "width": 1303
+    },
+    {
+      "alpha": true,
+      "bytes": 1108297,
+      "height": 1202,
+      "mode": "RGBA",
+      "path": "assets/art/source/kilix/motion/ear-cock-right.png",
+      "role": "generated-master",
+      "sha256": "e20f77c597ac299e1f4f0ddd72eafc537c69839aa6a3d165a90521cb708c4aeb",
+      "width": 1309
+    },
+    {
+      "alpha": true,
+      "bytes": 970007,
+      "height": 1209,
+      "mode": "RGBA",
+      "path": "assets/art/source/kilix/motion/ears-back.png",
+      "role": "generated-master",
+      "sha256": "209dbc540bd0e6c46f62a548d659515dbded7a70cfae77ab53da1348689e690f",
+      "width": 1301
+    },
+    {
+      "alpha": true,
+      "bytes": 1049127,
+      "height": 1254,
+      "mode": "RGBA",
+      "path": "assets/art/source/kilix/motion/ears-perked.png",
+      "role": "generated-master",
+      "sha256": "2246297f5a41bdf094272342eb3ff4a5495c0fe437d906df7643ca303ed8c80a",
+      "width": 1254
+    },
+    {
+      "alpha": true,
+      "bytes": 1140665,
+      "height": 1199,
+      "mode": "RGBA",
+      "path": "assets/art/source/kilix/motion/ears-relaxed.png",
+      "role": "generated-master",
+      "sha256": "c671dfa9a3e15a39a2beedab115b9934b0f344528365b55d30a1eff5dd78aa34",
+      "width": 1312
+    },
+    {
+      "alpha": true,
+      "bytes": 1113595,
+      "height": 1211,
+      "mode": "RGBA",
+      "path": "assets/art/source/kilix/motion/forelock-high.png",
+      "role": "generated-master",
+      "sha256": "865c776391925cf24b20da272a9807f888f8d9f34fc507ece5c66f5e73e401bb",
+      "width": 1299
+    },
+    {
+      "alpha": true,
+      "bytes": 1116044,
+      "height": 1205,
+      "mode": "RGBA",
+      "path": "assets/art/source/kilix/motion/forelock-left.png",
+      "role": "generated-master",
+      "sha256": "2f8d91cf66bccf9c6c3826c9ac3c44b1dda02e6d938a1e2919dcd09cc921bd80",
+      "width": 1305
+    },
+    {
+      "alpha": true,
+      "bytes": 1030861,
+      "height": 1254,
+      "mode": "RGBA",
+      "path": "assets/art/source/kilix/motion/forelock-low.png",
+      "role": "generated-master",
+      "sha256": "f8c46249fed8e6a367f10b78056f8fda8c4e3a098ee9136bdc761a7d9e4b2507",
+      "width": 1254
+    },
+    {
+      "alpha": true,
+      "bytes": 1140665,
+      "height": 1199,
+      "mode": "RGBA",
+      "path": "assets/art/source/kilix/motion/forelock-medium.png",
+      "role": "generated-master",
+      "sha256": "c671dfa9a3e15a39a2beedab115b9934b0f344528365b55d30a1eff5dd78aa34",
+      "width": 1312
+    },
+    {
+      "alpha": true,
+      "bytes": 1151254,
+      "height": 1209,
+      "mode": "RGBA",
+      "path": "assets/art/source/kilix/motion/forelock-right.png",
+      "role": "generated-master",
+      "sha256": "fead90e5c61563212a58846dd0455679748b96e1f9cb827fece1e0089f00df50",
+      "width": 1301
+    },
+    {
+      "alpha": true,
+      "bytes": 1156615,
+      "height": 1209,
+      "mode": "RGBA",
+      "path": "assets/art/source/kilix/visemes/closed-mbp.png",
+      "role": "generated-master",
+      "sha256": "91113e30484542a512fcc5e7b5370d1d74399df61a63cb8d4436fe34479a87fa",
+      "width": 1300
+    },
+    {
+      "alpha": true,
+      "bytes": 1111500,
+      "height": 1200,
+      "mode": "RGBA",
+      "path": "assets/art/source/kilix/visemes/open-ah.png",
+      "role": "generated-master",
+      "sha256": "8fb341a6e02f48ced3554936875a7863d3903271cab6c969fcbb73a5f588c646",
+      "width": 1310
+    },
+    {
+      "alpha": true,
+      "bytes": 1140665,
+      "height": 1199,
+      "mode": "RGBA",
+      "path": "assets/art/source/kilix/visemes/rest.png",
+      "role": "generated-master",
+      "sha256": "c671dfa9a3e15a39a2beedab115b9934b0f344528365b55d30a1eff5dd78aa34",
+      "width": 1312
+    },
+    {
+      "alpha": true,
+      "bytes": 1103248,
+      "height": 1195,
+      "mode": "RGBA",
+      "path": "assets/art/source/kilix/visemes/round-ouwq.png",
+      "role": "generated-master",
+      "sha256": "d4c12d191b142633bcc8e311485918bbc75344584444c9684557336b38bffc75",
+      "width": 1316
+    },
+    {
+      "alpha": true,
+      "bytes": 1130200,
+      "height": 1209,
+      "mode": "RGBA",
+      "path": "assets/art/source/kilix/visemes/teeth-fv.png",
+      "role": "generated-master",
+      "sha256": "b6962bd03a6cf1162bc4d6bb045ee67217e0c31224a20a3b1e9a2c1b2061bab6",
+      "width": 1300
+    },
+    {
+      "alpha": true,
+      "bytes": 1123841,
+      "height": 1209,
+      "mode": "RGBA",
+      "path": "assets/art/source/kilix/visemes/tongue-lth.png",
+      "role": "generated-master",
+      "sha256": "695a916d0562462acf10c0d527566cddfd661e7a1620f551a69f087c12e9f21c",
+      "width": 1300
+    },
+    {
+      "alpha": true,
+      "bytes": 1116048,
+      "height": 1204,
+      "mode": "RGBA",
+      "path": "assets/art/source/kilix/visemes/wide-ei.png",
+      "role": "generated-master",
+      "sha256": "a5b0c404834f384b41a6e349f5f6b693787a56f357783469c09c1ae2739bd709",
+      "width": 1306
+    },
+    {
+      "alpha": true,
+      "bytes": 755305,
+      "height": 1024,
+      "mode": "RGBA",
+      "path": "assets/art/runtime/kilix/effects/embers-a.png",
+      "role": "runtime-derivative",
+      "sha256": "c52f103ffc4496691d48d64c4a8d897bf95b626203e92c87be80745a7f6db4c5",
+      "width": 1024
+    },
+    {
+      "alpha": true,
+      "bytes": 680392,
+      "height": 1024,
+      "mode": "RGBA",
+      "path": "assets/art/runtime/kilix/effects/embers-b.png",
+      "role": "runtime-derivative",
+      "sha256": "a510213708e453bfb576513ece8bb3a35290db8a476d65df5b9138334591d4fd",
+      "width": 1024
+    },
+    {
+      "alpha": true,
+      "bytes": 678711,
+      "height": 1024,
+      "mode": "RGBA",
+      "path": "assets/art/runtime/kilix/effects/embers-c.png",
+      "role": "runtime-derivative",
+      "sha256": "62581c45313e3ce68af144da5db7942fdb6cfaa70bae3d7b95a009762166ff28",
+      "width": 1024
+    },
+    {
+      "alpha": true,
+      "bytes": 763243,
+      "height": 1024,
+      "mode": "RGBA",
+      "path": "assets/art/runtime/kilix/effects/embers-d.png",
+      "role": "runtime-derivative",
+      "sha256": "52e83d2fc0cbb9be0bae1afa13e1276b10cd2124a444c9f0bfbdacaff197b915",
+      "width": 1024
+    },
+    {
+      "alpha": true,
+      "bytes": 713904,
+      "height": 1024,
+      "mode": "RGBA",
+      "path": "assets/art/runtime/kilix/effects/embers-none.png",
+      "role": "runtime-derivative",
+      "sha256": "f3f754f6f8df6a3189fe6f93af9c43d4d753b0a26d6d5ecebeff3373521a0ec9",
+      "width": 1024
+    },
+    {
+      "alpha": true,
+      "bytes": 755999,
+      "height": 1024,
+      "mode": "RGBA",
+      "path": "assets/art/runtime/kilix/emotions/concern.png",
+      "role": "runtime-derivative",
+      "sha256": "8473cec13aeb154525b04cc7c1bfa67414db0a95e6953eccaa45d47ac57528e9",
+      "width": 1024
+    },
+    {
+      "alpha": true,
+      "bytes": 750935,
+      "height": 1024,
+      "mode": "RGBA",
+      "path": "assets/art/runtime/kilix/emotions/determination.png",
+      "role": "runtime-derivative",
+      "sha256": "a7d2017485c78a45b55efc73726d023233c65f8b142d00bcc7bfbead94cdd27d",
+      "width": 1024
+    },
+    {
+      "alpha": true,
+      "bytes": 745438,
+      "height": 1024,
+      "mode": "RGBA",
+      "path": "assets/art/runtime/kilix/emotions/excitement.png",
+      "role": "runtime-derivative",
+      "sha256": "c44004ffcd43e6946b231cb18325609497e634648ca65570cc5954c91b4a0cc8",
+      "width": 1024
+    },
+    {
+      "alpha": true,
+      "bytes": 731444,
+      "height": 1024,
+      "mode": "RGBA",
+      "path": "assets/art/runtime/kilix/emotions/joy.png",
+      "role": "runtime-derivative",
+      "sha256": "c959ad54ea53606f60c295fae590a184ce849bbd36d31aabc5e8e4339529bf77",
+      "width": 1024
+    },
+    {
+      "alpha": true,
+      "bytes": 713904,
+      "height": 1024,
+      "mode": "RGBA",
+      "path": "assets/art/runtime/kilix/emotions/neutral.png",
+      "role": "runtime-derivative",
+      "sha256": "f3f754f6f8df6a3189fe6f93af9c43d4d753b0a26d6d5ecebeff3373521a0ec9",
+      "width": 1024
+    },
+    {
+      "alpha": true,
+      "bytes": 766005,
+      "height": 1024,
+      "mode": "RGBA",
+      "path": "assets/art/runtime/kilix/emotions/sadness.png",
+      "role": "runtime-derivative",
+      "sha256": "0104e1a458addfab98512f9483678bdf3b146e5af4691806fa50b535d6e9753a",
+      "width": 1024
+    },
+    {
+      "alpha": true,
+      "bytes": 764673,
+      "height": 1024,
+      "mode": "RGBA",
+      "path": "assets/art/runtime/kilix/emotions/surprise.png",
+      "role": "runtime-derivative",
+      "sha256": "5246f4febbd094dd0784706145d3d124ba98f4d54000f13687fb11d744aa0d1a",
+      "width": 1024
+    },
+    {
+      "alpha": true,
+      "bytes": 782146,
+      "height": 1024,
+      "mode": "RGBA",
+      "path": "assets/art/runtime/kilix/emotions/thoughtful.png",
+      "role": "runtime-derivative",
+      "sha256": "d868ef190f87e028acb90b73db76daa9a2ab29da6d0e0b5a6794cc0f94f0bd13",
+      "width": 1024
+    },
+    {
+      "alpha": true,
+      "bytes": 740789,
+      "height": 1024,
+      "mode": "RGBA",
+      "path": "assets/art/runtime/kilix/eyes/closed.png",
+      "role": "runtime-derivative",
+      "sha256": "7357e84f453c8401b4f82c4acbda12286cb5671c2446341e1df33cac32346607",
+      "width": 1024
+    },
+    {
+      "alpha": true,
+      "bytes": 730298,
+      "height": 1024,
+      "mode": "RGBA",
+      "path": "assets/art/runtime/kilix/eyes/gaze-left.png",
+      "role": "runtime-derivative",
+      "sha256": "d27708d37d34317c73b8d5083f2992db5ade8ae7333c02abecf3103e228567ca",
+      "width": 1024
+    },
+    {
+      "alpha": true,
+      "bytes": 724719,
+      "height": 1024,
+      "mode": "RGBA",
+      "path": "assets/art/runtime/kilix/eyes/gaze-right.png",
+      "role": "runtime-derivative",
+      "sha256": "946cea5adda03705b4757bb3b6fafaf816f577edac8b504c6d12da4c6640579d",
+      "width": 1024
+    },
+    {
+      "alpha": true,
+      "bytes": 713904,
+      "height": 1024,
+      "mode": "RGBA",
+      "path": "assets/art/runtime/kilix/eyes/open.png",
+      "role": "runtime-derivative",
+      "sha256": "f3f754f6f8df6a3189fe6f93af9c43d4d753b0a26d6d5ecebeff3373521a0ec9",
+      "width": 1024
+    },
+    {
+      "alpha": true,
+      "bytes": 702775,
+      "height": 1024,
+      "mode": "RGBA",
+      "path": "assets/art/runtime/kilix/eyes/soft-half.png",
+      "role": "runtime-derivative",
+      "sha256": "cfb5edd71b681fa7ed9f0497fadec34cd0b0b64070fc850d5362883f6f8fab04",
+      "width": 1024
+    },
+    {
+      "alpha": true,
+      "bytes": 752143,
+      "height": 1024,
+      "mode": "RGBA",
+      "path": "assets/art/runtime/kilix/motion/ear-cock-left.png",
+      "role": "runtime-derivative",
+      "sha256": "cf038c395088a6b77c06a07e35557e5c9f80c997a8985439eae54cab31e49b95",
+      "width": 1024
+    },
+    {
+      "alpha": true,
+      "bytes": 738388,
+      "height": 1024,
+      "mode": "RGBA",
+      "path": "assets/art/runtime/kilix/motion/ear-cock-right.png",
+      "role": "runtime-derivative",
+      "sha256": "e27eb6c2673a38014b11f6c7240b8fb8fcf682d9b6f7533e42917e2fd584e7f7",
+      "width": 1024
+    },
+    {
+      "alpha": true,
+      "bytes": 637148,
+      "height": 1024,
+      "mode": "RGBA",
+      "path": "assets/art/runtime/kilix/motion/ears-back.png",
+      "role": "runtime-derivative",
+      "sha256": "d10056a11e8e702b4d8aaf288e0c07765031420c63de7bec93383ed4316d80eb",
+      "width": 1024
+    },
+    {
+      "alpha": true,
+      "bytes": 746689,
+      "height": 1024,
+      "mode": "RGBA",
+      "path": "assets/art/runtime/kilix/motion/ears-perked.png",
+      "role": "runtime-derivative",
+      "sha256": "86d1836909dfdcad9d1248188271ac53916c6f949112515c309073d6dbf693b4",
+      "width": 1024
+    },
+    {
+      "alpha": true,
+      "bytes": 713904,
+      "height": 1024,
+      "mode": "RGBA",
+      "path": "assets/art/runtime/kilix/motion/ears-relaxed.png",
+      "role": "runtime-derivative",
+      "sha256": "f3f754f6f8df6a3189fe6f93af9c43d4d753b0a26d6d5ecebeff3373521a0ec9",
+      "width": 1024
+    },
+    {
+      "alpha": true,
+      "bytes": 734970,
+      "height": 1024,
+      "mode": "RGBA",
+      "path": "assets/art/runtime/kilix/motion/forelock-high.png",
+      "role": "runtime-derivative",
+      "sha256": "12f6dbe8e66e5d1d088ab6e999abd8e0239faba25d19250a7aed6f99bd42510d",
+      "width": 1024
+    },
+    {
+      "alpha": true,
+      "bytes": 730365,
+      "height": 1024,
+      "mode": "RGBA",
+      "path": "assets/art/runtime/kilix/motion/forelock-left.png",
+      "role": "runtime-derivative",
+      "sha256": "896b4a8dd9b54b597c3783e8487336504147b8a2ff3ebc6b603f2ba55ced469c",
+      "width": 1024
+    },
+    {
+      "alpha": true,
+      "bytes": 734042,
+      "height": 1024,
+      "mode": "RGBA",
+      "path": "assets/art/runtime/kilix/motion/forelock-low.png",
+      "role": "runtime-derivative",
+      "sha256": "bb9a08fa3cd2f5ee3691810461b32a8eacb07d89120caf4c3c6dbd4cb6a727d9",
+      "width": 1024
+    },
+    {
+      "alpha": true,
+      "bytes": 713904,
+      "height": 1024,
+      "mode": "RGBA",
+      "path": "assets/art/runtime/kilix/motion/forelock-medium.png",
+      "role": "runtime-derivative",
+      "sha256": "f3f754f6f8df6a3189fe6f93af9c43d4d753b0a26d6d5ecebeff3373521a0ec9",
+      "width": 1024
+    },
+    {
+      "alpha": true,
+      "bytes": 762322,
+      "height": 1024,
+      "mode": "RGBA",
+      "path": "assets/art/runtime/kilix/motion/forelock-right.png",
+      "role": "runtime-derivative",
+      "sha256": "880af0d0fe36d2e53c4c783cbb7582a11369fda31185adf4cbdc2214cc040945",
+      "width": 1024
+    },
+    {
+      "alpha": true,
+      "bytes": 768254,
+      "height": 1024,
+      "mode": "RGBA",
+      "path": "assets/art/runtime/kilix/visemes/closed-mbp.png",
+      "role": "runtime-derivative",
+      "sha256": "e654c54e123afe3c27885ba8fa5872396d63baa72ec6a35b6b1934df15c73f80",
+      "width": 1024
+    },
+    {
+      "alpha": true,
+      "bytes": 721326,
+      "height": 1024,
+      "mode": "RGBA",
+      "path": "assets/art/runtime/kilix/visemes/open-ah.png",
+      "role": "runtime-derivative",
+      "sha256": "24413439c20d7902731f964d79e1447ea8ed57cbd4c7493996ad4b30b70734dd",
+      "width": 1024
+    },
+    {
+      "alpha": true,
+      "bytes": 713904,
+      "height": 1024,
+      "mode": "RGBA",
+      "path": "assets/art/runtime/kilix/visemes/rest.png",
+      "role": "runtime-derivative",
+      "sha256": "f3f754f6f8df6a3189fe6f93af9c43d4d753b0a26d6d5ecebeff3373521a0ec9",
+      "width": 1024
+    },
+    {
+      "alpha": true,
+      "bytes": 710164,
+      "height": 1024,
+      "mode": "RGBA",
+      "path": "assets/art/runtime/kilix/visemes/round-ouwq.png",
+      "role": "runtime-derivative",
+      "sha256": "a9129b3c5650b40187bfe8428aedd90e7ee8a92892a94004a7133ad6d2c0449e",
+      "width": 1024
+    },
+    {
+      "alpha": true,
+      "bytes": 750939,
+      "height": 1024,
+      "mode": "RGBA",
+      "path": "assets/art/runtime/kilix/visemes/teeth-fv.png",
+      "role": "runtime-derivative",
+      "sha256": "24f28259315332219e16f2a1056f871acd8ee480586672c3336060daa5c76155",
+      "width": 1024
+    },
+    {
+      "alpha": true,
+      "bytes": 753819,
+      "height": 1024,
+      "mode": "RGBA",
+      "path": "assets/art/runtime/kilix/visemes/tongue-lth.png",
+      "role": "runtime-derivative",
+      "sha256": "6c578558399020c75e76f4c46f6b18ad37209c406a4c5eec2ac8e16448f0ac37",
+      "width": 1024
+    },
+    {
+      "alpha": true,
+      "bytes": 744538,
+      "height": 1024,
+      "mode": "RGBA",
+      "path": "assets/art/runtime/kilix/visemes/wide-ei.png",
+      "role": "runtime-derivative",
+      "sha256": "29e35cf0559827b0bbddfa784fa267f38eccf48b1945fbeef23abe63c4495dd4",
+      "width": 1024
+    },
+    {
+      "alpha": true,
+      "bytes": 236431,
+      "height": 274,
+      "mode": "RGBA",
+      "path": "assets/art/previews/kilix-effects.png",
+      "role": "public-preview",
+      "sha256": "0d98e56f458b27fbb27db8356d8eb04066c62a9de5867d3517697e5d9086cd52",
+      "width": 1144
+    },
+    {
+      "alpha": true,
+      "bytes": 396348,
+      "height": 524,
+      "mode": "RGBA",
+      "path": "assets/art/previews/kilix-emotions.png",
+      "role": "public-preview",
+      "sha256": "829845ff89ff11dd4d89f03607596a8fa3f5d47f57d75ec9ccfaaa7a2a2ff06d",
+      "width": 920
+    },
+    {
+      "alpha": true,
+      "bytes": 236817,
+      "height": 274,
+      "mode": "RGBA",
+      "path": "assets/art/previews/kilix-eyes.png",
+      "role": "public-preview",
+      "sha256": "da3f4c2af4c64d0c9efc7ca0f7e0562eabe0076283057b46da1de1ae68c940cd",
+      "width": 1144
+    },
+    {
+      "alpha": true,
+      "bytes": 1689470,
+      "height": 1774,
+      "mode": "RGBA",
+      "path": "assets/art/previews/kilix-head-pack.png",
+      "role": "public-preview",
+      "sha256": "2a2bf7dbca758aee10777d7125b969a0f0c7e27dadd63ae5f30a20d874e15f88",
+      "width": 1144
+    },
+    {
+      "alpha": true,
+      "bytes": 486586,
+      "height": 774,
+      "mode": "RGBA",
+      "path": "assets/art/previews/kilix-motion.png",
+      "role": "public-preview",
+      "sha256": "ba54c831fbb4c0ab71249ca5214810d9ea81d267419f616b3d8acc1745b990d5",
+      "width": 920
+    },
+    {
+      "alpha": true,
+      "bytes": 342973,
+      "height": 524,
+      "mode": "RGBA",
+      "path": "assets/art/previews/kilix-visemes.png",
+      "role": "public-preview",
+      "sha256": "1a3fa92fa55d537dc04a58614adf8864a3b17aafb176a8184209e60311492656",
+      "width": 920
+    }
+  ],
+  "generated_utc_date": "2026-08-26",
+  "groups": {
+    "effects": [
+      "embers-none",
+      "embers-a",
+      "embers-b",
+      "embers-c",
+      "embers-d"
+    ],
+    "emotions": [
+      "neutral",
+      "joy",
+      "excitement",
+      "concern",
+      "sadness",
+      "determination",
+      "surprise",
+      "thoughtful"
+    ],
+    "eyes": [
+      "open",
+      "soft-half",
+      "closed",
+      "gaze-left",
+      "gaze-right"
+    ],
+    "motion": [
+      "ears-relaxed",
+      "ears-perked",
+      "ears-back",
+      "ear-cock-left",
+      "ear-cock-right",
+      "forelock-low",
+      "forelock-medium",
+      "forelock-high",
+      "forelock-left",
+      "forelock-right"
+    ],
+    "visemes": [
+      "rest",
+      "closed-mbp",
+      "open-ah",
+      "wide-ei",
+      "round-ouwq",
+      "teeth-fv",
+      "tongue-lth"
+    ]
+  },
+  "identity_contract": {
+    "background": "transparent",
+    "cheek_markings": false,
+    "glasses_or_visor": false,
+    "head_only": true,
+    "immutable_master": "assets/art/source/kilix/emotions/neutral.png",
+    "style": "pixel-inspired painterly 2D game illustration"
+  },
+  "license": {
+    "artwork": "CC-BY-NC-SA-4.0",
+    "changes_indicated": true,
+    "license_file": "assets/LICENSE"
+  },
+  "pack_id": "legend.kilix.head.v1",
+  "postprocessing": {
+    "alpha_cleanup": {
+      "operation": "remove only border-connected near-black or light-neutral generated mattes",
+      "raw_outputs": "retained outside the public tree",
+      "tool": "tools/clean_generated_alpha.py"
+    },
+    "preview_generation": "tools/build_contact_sheets.py",
+    "runtime_normalization": {
+      "canvas": [
+        1024,
+        1024
+      ],
+      "metadata": "stripped",
+      "pad": "center on transparent 1024x1024 canvas",
+      "pixel_format": "RGBA",
+      "scale": "fit within 1024x1024 preserving aspect ratio using Lanczos",
+      "tool": "ffmpeg"
+    },
+    "transparent_rgb_canonicalization": {
+      "operation": "set RGB to zero only where alpha is exactly zero",
+      "tool": "tools/normalize_runtime_alpha.py",
+      "visible_pixels_changed": false
+    }
+  },
+  "schema": "kilix.avatar.art-pack/v1",
+  "status": "generated-review-set",
+  "upstream_references": [
+    {
+      "license": "CC-BY-NC-SA-4.0",
+      "path": "assets/graphics/models/kilix-model-sheet.png",
+      "repository": "legend-of-kilix",
+      "revision": "d096b3c85a4ee7fcec9968840ae1616dbc125fea",
+      "sha256": "549d724410b2453423d31bc406a5ab6960928db519a1c89009e35590c5664069"
+    },
+    {
+      "license": "CC-BY-NC-SA-4.0",
+      "path": "assets/graphics/casts/legend-portraits.png",
+      "repository": "kilix-land-desktop",
+      "revision": "fb441ab7a4de2e04f32be33d96d98fc88cb8723f",
+      "sha256": "d012051efcfb26246b91243bb3676e2871d1dcaaeb7b7a267945fca98a4b0ffb"
+    },
+    {
+      "license": "CC-BY-NC-SA-4.0",
+      "path": "assets/graphics/casts/legend-player.png",
+      "repository": "kilix-land-desktop",
+      "revision": "fb441ab7a4de2e04f32be33d96d98fc88cb8723f",
+      "sha256": "065f71f24064e34abca7d0827abb8f78a5390f5fc1729cfbe6c4d680ea840515"
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+/build/
+__pycache__/
+*.pyc
+*.swp
+*~
+
+# Runtime state and credentials never belong in source.
+.env
+.env.*
+credentials/
+auth.json
+openai-api-key
+workspace/
+logs/

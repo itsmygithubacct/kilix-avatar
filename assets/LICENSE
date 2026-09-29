@@ -1,0 +1,27 @@
+Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
+(CC BY-NC-SA 4.0)
+
+Copyright (c) 2026 itsmygithubacct
+
+Everything in this `assets/` directory, including generated character masters,
+runtime derivatives, previews, and the manifests that describe them, is
+licensed under CC BY-NC-SA 4.0. Kilix Avatar source code is licensed separately
+under the MIT License; see `LICENSE` at the repository root.
+
+The authoritative license text is published by Creative Commons at:
+
+  https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode
+  (summary: https://creativecommons.org/licenses/by-nc-sa/4.0/)
+
+That text governs. In summary, sharing and adaptation require attribution,
+noncommercial use, and distribution of adaptations under the same license.
+No warranties are given, and the license may not grant every permission needed
+for a particular use.
+
+## Attribution and changes
+
+Kilix is adapted from the CC BY-NC-SA 4.0 artwork in Legend of Kilix and Kilix
+Land Desktop, copyright (c) 2026 itsmygithubacct. This avatar pack was generated
+and edited with OpenAI image tooling, then received deterministic alpha cleanup,
+normalization, and contact-sheet derivation. Exact inputs, revisions, hashes,
+operations, and output hashes are recorded in `art/kilix-head-pack.json`.

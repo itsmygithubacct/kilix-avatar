@@ -1,0 +1,53 @@
+# Changelog
+
+## Unreleased — 0.1.0
+
+- Render color emoji from installed bitmap fonts in chat history; show a
+  visible fallback for unsupported characters instead of dropping them.
+- Use the evaluated Qwen3 4B Instruct chat model as the default when live
+  CPU-only sizing fits; request its exact Ollama tag on first use if absent,
+  verify the installed identity, and keep automatic turns on CPU after a
+  longer-history Vulkan device-memory failure on this hardware.
+- Keep automatic model selection fail-closed if a later live sizing check
+  withdraws its recommendation; never silently choose another installed model.
+- Delegate managed Avatar chat's automatic model choice to Kilix Ollama's
+  installed-only, identity-bound live selector, including models beyond the
+  on-screen picker limit; do not fall back to another installed model. Keep an
+  explicitly selected managed model visible beyond that limit as well. Fail
+  closed if the managed selector drifts from Avatar's evaluated Qwen3 default.
+- Give distinct first-run guidance for a missing model sizer, a conflicting
+  installed Qwen3 tag, and a sizing report that does not confirm CPU fit.
+- Add a conservative `make uninstall` that removes only version-shipped files
+  and leaves user data and unrecognized files intact.
+- Let Stop cancel a first-use model pull and recover through Retry without
+  treating an abandoned discovery as ready or suggesting the user can send yet.
+- Prefer installed Piper Kristin for avatar speech when live model sizing says
+  its CPU profile fits; keep explicit providers and shared settings intact.
+- Add development typed chat with a private session helper, explicit local
+  Ollama selection, streamed answers, cancellation, opt-in private history,
+  Unicode font rendering, editable drafts, and a scrolling transcript.
+- Add ordered automatic spoken replies with owned-turn cancellation, bounded
+  phrase scheduling, mute/retry controls and compatibility mouth animation.
+  Text chat stays available without a compatible voice daemon.
+- Add isolated controller, native-bridge, terminal keyboard/mouse and owned-voice
+  tests. Existing standalone speaking mode is preserved.
+- Preserve conversation state across save/reset failures and reconcile Stop
+  with an answer committed just before cancellation.
+- Show elapsed generation time and keep the avatar visible in narrow chat views.
+- Clarify in the composer footer that Enter sends only after an active reply
+  finishes; drafts typed during a reply remain intact.
+- Separate piped initial text from controlling-terminal input and reject
+  non-finite timing arguments.
+- Add the Kilix-only terminal-native speaking avatar vertical slice.
+- Add eight emotional states and localized seven-viseme, blink, gaze, ear, and
+  flame-forelock composition from the approved 35-image head pack.
+- Add fixed-step breathing, head spring, gaze, blink, ear, forelock, and ember
+  motion with deterministic full, reduced, and mouth-only modes.
+- Add interactive text entry, bracketed paste, stdin and CLI speech submission.
+- Integrate the existing `kilix-voice` daemon as the single audio owner with
+  explicit provider, voice, rate, stop, failure, and silent-mode behavior.
+- Add deterministic headless rendering, state/unit tests, black-box render
+  checks, sanitizer builds, public attribution, and exact dependency records.
+
+Precise played-sample viseme timing, the private automation socket, installed
+Kilix catalog integration, and the later character packs remain future work.
