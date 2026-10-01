@@ -29,7 +29,7 @@ from urllib.parse import urlsplit
 from kilix_avatar_voice import SpeechScheduler, select_default_provider
 from kilix_avatar_microphone import Microphone
 from kilix_avatar_codex import CodexExec, model_catalog
-from kilix_avatar_models import DEFAULT_MODEL, EVALUATED, TIER_LABELS, exact_installed, fitted_default, select_default_model, sizer_executable
+from kilix_avatar_models import DEFAULT_MODEL, EVALUATED, TIER_LABELS, exact_installed, fitted_default, select_default_model, sizer_executable, wizard_preference
 
 HEADER = struct.Struct("!4sIII")
 MAX_PACKET = 32768
@@ -693,6 +693,16 @@ class Session:
                 self.send(MODELS,turn,"\n".join(self.models))
             models = self.backend.models(request)
             request.check()
+            if self.lazy_default and self.model is None and isinstance(self.backend, LocalOllama):
+                answered, selected = wizard_preference()
+                if answered:
+                    if selected is None:
+                        raise SessionError("System-local LLM setup was declined. Run kilix wizard --all to enable it, or choose a model explicitly.")
+                    if not exact_installed(self.backend.model_records, selected):
+                        raise SessionError("The wizard-selected system-local LLM is missing or has changed. Run kilix wizard --all to repair it.")
+                    if fitted_default(self.backend.model_records, model=selected) is None:
+                        raise SessionError("The system-local LLM no longer has a confirmed memory fit. Run kilix wizard --all to choose a smaller model.")
+                    self.model = selected
             if self.lazy_default and self.model is None and isinstance(self.backend, LocalOllama):
                 records = self.backend.model_records
                 if DEFAULT_MODEL in records and not exact_installed(records):

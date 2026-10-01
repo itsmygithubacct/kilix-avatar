@@ -110,3 +110,35 @@ def fitted_default(records: dict[str, dict], *, allow_uninstalled: bool = False,
 
 def select_default_model(records: dict[str, dict]) -> str | None:
     return fitted_default(records)
+
+
+def wizard_preference() -> tuple[bool, str | None]:
+    """Return a saved wizard decision; absence preserves legacy first use.
+
+    A decline prevents first-use auto-download. It never stops an explicit
+    model selection or changes an explicitly configured backend.
+    """
+    base = Path(os.environ.get("GPU_TERMINAL_HOME", "~/.local/gpu_terminal")).expanduser()
+    root = Path(os.environ.get("KILIX95_STORAGE_HOME", str(base / "kilix-95"))).expanduser()
+    state = Path(os.environ.get("KILIX95_STATE_HOME", str(root / "state"))).expanduser()
+    try:
+        with (state / "model-wizard.json").open("rb") as stream:
+            raw = stream.read(1024 * 1024 + 1)
+        if len(raw) > 1024 * 1024:
+            raise ValueError("Model wizard state is too large")
+        value = json.loads(raw)
+        if value.get("schema") != "kilix.model-wizard/v1":
+            raise ValueError("Unrecognized model wizard state")
+        choice = value.get("answers", {}).get("system-local-llm", {})
+        if choice.get("answer") == "no":
+            return True, None
+        if choice.get("answer") == "yes":
+            if choice.get("phase") == "planned":
+                raise ValueError("System-local LLM licences are pending. Run kilix wizard finish.")
+            selected = choice.get("models", [])
+            if not selected or selected[0] not in EVALUATED:
+                raise ValueError("Wizard selected an unsupported system-local LLM")
+            return True, selected[0]
+        return False, None
+    except FileNotFoundError:
+        return False, None

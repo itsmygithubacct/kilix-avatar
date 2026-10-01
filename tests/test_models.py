@@ -4,6 +4,8 @@ import hashlib
 import json
 from pathlib import Path
 import sys
+import tempfile
+import os
 import unittest
 from unittest import mock
 
@@ -26,6 +28,24 @@ class ModelDefaultTests(unittest.TestCase):
                 "selected_model": None, "qualification_eligible": False,
                 "shortlist": [self.name], "provisional_candidate": self.name,
                 "candidates": rows}
+
+    def test_wizard_preference_resumes_and_respects_decline(self):
+        with tempfile.TemporaryDirectory() as directory, mock.patch.dict(os.environ, {'KILIX95_STATE_HOME': directory}):
+            path = Path(directory) / 'model-wizard.json'
+            self.assertEqual(models.wizard_preference(), (False, None))
+            def save(answer, phase='complete', names=None):
+                path.write_text(json.dumps({'schema': 'kilix.model-wizard/v1', 'answers': {
+                    'system-local-llm': {'answer': answer, 'phase': phase, 'models': names or []}}}))
+            save('no')
+            self.assertEqual(models.wizard_preference(), (True, None))
+            save('yes', names=[self.name])
+            self.assertEqual(models.wizard_preference(), (True, self.name))
+            save('yes', 'planned', [self.name])
+            with self.assertRaisesRegex(ValueError, 'licences are pending'):
+                models.wizard_preference()
+            save('yes', names=['unknown-model'])
+            with self.assertRaisesRegex(ValueError, 'unsupported'):
+                models.wizard_preference()
 
     def test_tier_order_and_identity_boundaries(self):
         self.assertEqual(models.DEFAULT_MODEL, "qwen3:0.6b")

@@ -48,7 +48,14 @@ local Ollama service at `127.0.0.1:11434`:
 ./build/kilix-avatar --chat
 ```
 
-On first use, if the live Kilix model sizer estimates that the pinned Qwen3
+The shared `kilix wizard` offers a **System-local LLM** page with all four
+Avatar tiers and a default chosen by the live model sizer. A completed wizard
+selection becomes Avatar's default after its installed identity and current
+memory fit are checked again. Declining that page disables first-use automatic
+acquisition; explicit model/backend choices remain available. Pending licence
+consent must be completed with `kilix wizard finish` before default chat starts.
+
+Without a saved wizard choice, on first use, if the live Kilix model sizer estimates that the pinned Qwen3
 0.6B Q4_K_M model fits and its exact tag is absent, Avatar requests a
 roughly 523 MB download from the local Ollama service. Progress appears in the
 status line. Stop or Escape cancels Avatar's active download request; Retry

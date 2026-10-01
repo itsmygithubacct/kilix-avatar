@@ -969,6 +969,31 @@ class ValidationTests(unittest.TestCase):
             server.server_close()
             server_thread.join()
 
+    def test_wizard_choice_controls_default_without_implicit_pull(self):
+        name = 'qwen3:8b'
+        for choice, ready in (((True, name), True), ((True, None), False)):
+            with self.subTest(choice=choice):
+                backend = session.LocalOllama('http://127.0.0.1:11434')
+                backend.model_records = {name: {'name': name,
+                    'digest': avatar_models.EVALUATED[name]['digest'],
+                    'size': avatar_models.EVALUATED[name]['model_bytes']}}
+                left, right = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+                controller = session.Session(left, backend, None, session.History(None),
+                    voice_options={'enabled': False}, lazy_default=True)
+                try:
+                    with mock.patch.object(backend, 'models', return_value=[name]), \
+                         mock.patch.object(backend, 'pull_default') as pull, \
+                         mock.patch.object(session, 'wizard_preference', return_value=choice), \
+                         mock.patch.object(session, 'fitted_default', return_value=name):
+                        controller.discover(0, session.Request())
+                    pull.assert_not_called()
+                    self.assertEqual(controller.available, ready)
+                    if ready: self.assertEqual(controller.model, name)
+                finally:
+                    controller.speech.close()
+                    left.close()
+                    right.close()
+
     def test_default_discovery_pulls_only_after_fit_and_verifies(self):
         name = session.DEFAULT_MODEL
         backend = session.LocalOllama("http://127.0.0.1:11434")
