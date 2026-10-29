@@ -14,7 +14,7 @@
 
 enum { CHAT_PACKET = 32768, CMD_SUBMIT = 1, CMD_CANCEL, CMD_RESET,
        CMD_SELECT, CMD_SHUTDOWN, CMD_REFRESH, CMD_VOICE, CMD_MIC, CMD_CODEX_CONFIG, CMD_CODEX_SETUP, EV_READY = 101, EV_MODELS, EV_DELTA,
-       EV_DONE, EV_ERROR, EV_CANCELLED, EV_STATUS, EV_USER, EV_ANSWER, EV_VOICE, EV_MIC, EV_TRANSCRIPT, EV_CODEX_MODELS, EV_CODEX_SELECTION };
+       EV_DONE, EV_ERROR, EV_CANCELLED, EV_STATUS, EV_USER, EV_ANSWER, EV_VOICE, EV_MIC, EV_TRANSCRIPT, EV_CODEX_MODELS, EV_CODEX_SELECTION, EV_SPEECH_ANIMATION };
 
 static void copy_string(char *target, size_t capacity, const char *source)
 {
@@ -116,73 +116,6 @@ bool kva_chat_helper_path(char *path, size_t capacity, const char *argv0)
     return false;
 }
 
-bool kva_chat_prefer_piper(const char *argv0)
-{
-    static const char preferred[] = "piper-en-us-kristin-medium\n";
-    char path[KVA_PATH_CAPACITY];
-    char output[sizeof preferred];
-    int channel[2];
-    int status = 0;
-    pid_t child;
-    pid_t reaped = 0;
-    size_t used = 0u;
-    bool complete = false;
-    const uint64_t deadline = kva_monotonic_ns() + UINT64_C(20000000000);
-
-    if (!kva_chat_helper_path(path, sizeof path, argv0) || pipe(channel) != 0)
-        return false;
-    child = fork();
-    if (child == 0) {
-        const int null_fd = open("/dev/null", O_RDWR);
-        (void)close(channel[0]);
-        (void)dup2(channel[1], STDOUT_FILENO);
-        (void)close(channel[1]);
-        if (null_fd >= 0) {
-            (void)dup2(null_fd, STDIN_FILENO);
-            (void)dup2(null_fd, STDERR_FILENO);
-            if (null_fd > STDERR_FILENO) (void)close(null_fd);
-        }
-        execlp("python3", "python3", "-B", path, "--tts-default", (char *)NULL);
-        _exit(127);
-    }
-    (void)close(channel[1]);
-    if (child < 0) { (void)close(channel[0]); return false; }
-    while (kva_monotonic_ns() < deadline) {
-        struct pollfd descriptor = {channel[0], POLLIN | POLLHUP, 0};
-        const uint64_t now = kva_monotonic_ns();
-        const uint64_t left = now < deadline ? deadline - now : 0u;
-        const int wait_ms = left > UINT64_C(250000000) ? 250 : (int)(left / UINT64_C(1000000));
-        const int ready = poll(&descriptor, 1u, wait_ms);
-        ssize_t count;
-        if (ready < 0 && errno == EINTR) continue;
-        if (ready <= 0) continue;
-        count = read(channel[0], output + used, sizeof output - used);
-        if (count < 0 && errno == EINTR) continue;
-        if (count < 0) break;
-        if (count == 0) { complete = true; break; }
-        used += (size_t)count;
-        if (used == sizeof output) break;
-    }
-    (void)close(channel[0]);
-    if (!complete) (void)kill(child, SIGKILL);
-    for (;;) {
-        reaped = waitpid(child, &status, WNOHANG);
-        if (reaped == child) break;
-        if (reaped < 0) {
-            if (errno == EINTR) continue;
-            break;
-        }
-        if (kva_monotonic_ns() >= deadline) {
-            (void)kill(child, SIGKILL);
-            do { reaped = waitpid(child, &status, 0); } while (reaped < 0 && errno == EINTR);
-            break;
-        }
-        (void)usleep(10000u);
-    }
-    return complete && used == sizeof preferred - 1u &&
-           memcmp(output, preferred, sizeof preferred - 1u) == 0 &&
-           reaped == child && WIFEXITED(status) && WEXITSTATUS(status) == 0;
-}
 
 bool kva_chat_start(kva_chat *chat, const kva_app_config *config, const char *argv0)
 {
@@ -414,6 +347,27 @@ void kva_chat_poll(kva_chat *chat)
             copy_string(chat->status, sizeof chat->status, text);
         } else if (kind == EV_STATUS) {
             copy_string(chat->status, sizeof chat->status, text);
+        } else if (kind == EV_SPEECH_ANIMATION) {
+            char *end;
+            unsigned long long started;
+            long rate;
+            const uint64_t now = kva_monotonic_ns();
+            errno = 0;
+            rate = strtol(text, &end, 10);
+            if (errno != 0 || end == text || *end != '\n' || rate < 0 || rate > 1000) goto invalid;
+            text = end + 1;
+            if (*text < '0' || *text > '9') goto invalid;
+            started = strtoull(text, &end, 10);
+            if (errno != 0 || end == text || *end != '\n' || started == 0u ||
+                started > now + UINT64_C(1000000000)) goto invalid;
+            if (!chat->voice_enabled || started < chat->animation_not_before_ns) continue;
+            if (chat->animation.count == 0u || chat->animation_rate != (int)rate ||
+                strcmp(chat->animation_text, end + 1) != 0) {
+                if (!kva_speech_plan_build(&chat->animation, end + 1, (int)rate)) goto invalid;
+                copy_string(chat->animation_text, sizeof chat->animation_text, end + 1);
+                chat->animation_rate = (int)rate;
+            }
+            chat->animation_started_ns = (uint64_t)started;
         } else if (kind == EV_VOICE) {
             char *detail = strchr(text, '\n');
             if (detail == NULL) goto invalid;
@@ -422,6 +376,9 @@ void kva_chat_poll(kva_chat *chat)
                 strcmp(text, "unavailable") != 0 && strcmp(text, "error") != 0 &&
                 strcmp(text, "waiting") != 0 && strcmp(text, "preparing") != 0 &&
                 strcmp(text, "speaking") != 0) goto invalid;
+            if (chat->voice_toggle_pending &&
+                ((strcmp(text, "muted") == 0) == chat->voice_enabled)) continue;
+            chat->voice_toggle_pending = false;
             chat->voice_enabled = strcmp(text, "muted") != 0;
             chat->voice_failed = strcmp(text, "unavailable") == 0 || strcmp(text, "error") == 0;
             chat->voice_speaking = strcmp(text, "speaking") == 0;
@@ -447,6 +404,8 @@ bool kva_chat_submit(kva_chat *chat)
     chat->codex_menu = 0u;
     ++chat->turn;
     if (!send_command(chat, CMD_SUBMIT, chat->input)) { --chat->turn; return false; }
+    chat->animation.count = 0u;
+    chat->voice_speaking = chat->voice_pending = false;
     (void)add_message(chat, true, chat->input);
     (void)add_message(chat, false, "");
     copy_string(chat->last_prompt, sizeof chat->last_prompt, chat->input);
@@ -477,6 +436,8 @@ void kva_chat_cancel(kva_chat *chat)
         chat->control_pending != KVA_CHAT_CONTROL_SELECT) return;
     ++chat->turn;
     if (!send_command(chat, CMD_CANCEL, "")) { --chat->turn; return; }
+    chat->animation.count = 0u;
+    chat->voice_speaking = chat->voice_pending = false;
     if (chat->busy && chat->count > 0u) chat->messages[chat->count - 1u].interrupted = true;
     chat->busy = false;
     chat->control_pending = KVA_CHAT_CONTROL_CANCEL;
@@ -538,6 +499,8 @@ void kva_chat_select_model(kva_chat *chat, size_t index)
     ++chat->turn;
     if (!send_command(chat, CMD_SELECT, chat->models[index])) --chat->turn;
     else {
+        chat->animation.count = 0u;
+        chat->voice_speaking = chat->voice_pending = false;
         chat->control_pending = KVA_CHAT_CONTROL_SELECT;
         copy_string(chat->status, sizeof chat->status, "Selecting model...");
     }
@@ -548,6 +511,8 @@ void kva_chat_refresh(kva_chat *chat)
     if (chat->busy || chat->control_pending != KVA_CHAT_CONTROL_NONE) return;
     ++chat->turn;
     if (!send_command(chat, CMD_REFRESH, "")) { --chat->turn; return; }
+    chat->animation.count = 0u;
+    chat->voice_speaking = chat->voice_pending = false;
     chat->control_pending = KVA_CHAT_CONTROL_REFRESH;
     chat->ready = false;
     chat->error = false;
@@ -556,8 +521,14 @@ void kva_chat_refresh(kva_chat *chat)
 
 void kva_chat_toggle_voice(kva_chat *chat)
 {
-    (void)send_command(chat, CMD_VOICE,
-                        !chat->voice_enabled || chat->voice_failed ? "1" : "0");
+    const bool enable = !chat->voice_enabled || chat->voice_failed;
+    if (send_command(chat, CMD_VOICE, enable ? "1" : "0")) {
+        chat->voice_enabled = enable;
+        chat->voice_toggle_pending = true;
+        chat->voice_speaking = chat->voice_pending = false;
+        chat->animation.count = 0u;
+        chat->animation_not_before_ns = kva_monotonic_ns();
+    }
 }
 
 bool kva_chat_insert(kva_chat *chat, const char *text, size_t length)

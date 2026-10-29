@@ -127,7 +127,6 @@ int main(int argc, char **argv)
     char stdin_text[KVA_TEXT_CAPACITY + 1u];
     bool use_stdin = false;
     bool seed_supplied = false;
-    bool provider_explicit = false;
     int index;
 
     for (index = 1; index < argc; ++index) {
@@ -176,7 +175,6 @@ int main(int argc, char **argv)
             }
         } else if (strcmp(argument, "--provider") == 0) {
             if (option_value(argc, argv, &index, &config.provider) != 0) return 2;
-            provider_explicit = true;
         } else if (strcmp(argument, "--voice") == 0) {
             if (option_value(argc, argv, &index, &config.voice) != 0) return 2;
         } else if (strcmp(argument, "--rate") == 0) {
@@ -284,9 +282,6 @@ int main(int argc, char **argv)
             return EXIT_FAILURE;
         }
     }
-    if (!config.silent && config.headless_output == NULL && !provider_explicit &&
-        config.voice == NULL && kva_chat_prefer_piper(argv[0]))
-        config.provider = "piper-en-us-kristin-medium";
     {
         const int result = config.chat ? kva_chat_run(&config, argv[0]) :
             config.headless_output != NULL ? kva_headless_run(&config, argv[0]) :

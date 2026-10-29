@@ -104,9 +104,10 @@ adapter retains its own installed-model inventory and admission policy.
 
 
 Chat can speak streamed replies through a daemon advertising `owned-speech/v1`.
-On hardware where the live model-sizer report says the installed Piper Kristin
-CPU voice fits, it is the avatar's default. Use `--provider espeak` to select
-the system CPU voice explicitly. An older daemon leaves text chat usable and reports the
+Avatar follows the configured system voice through provider `auto`, including
+`kilix-female-02` when selected by the shared service. It does not choose a
+different voice based on model sizing. Explicit `--provider`, `--voice`, and
+`--rate` options still override their respective defaults. An older daemon leaves text chat usable and reports the
 missing capability; the application never replaces a running daemon to upgrade
 it. The separate speaking mode below remains available.
 
@@ -176,23 +177,18 @@ frames require at least 480×420 pixels.
 
 ## Speaking mode
 
-Use the guaranteed current fallback explicitly:
+Speak with the configured system voice:
 
 ```sh
 ./build/kilix-avatar \
   --say "Hello from Kilix" \
-  --emotion joy \
-  --provider espeak
+  --emotion joy
 ```
 
-Without `--provider`, the avatar chooses installed Piper Kristin when the live
-model-sizer report marks its CPU profile `estimated-fit`. This is an avatar-only
-policy, not a change to shared voice settings or a model download. If sizing is
-unavailable, Piper is not installed, or it does not fit, the avatar uses `auto`
-and lets `kilix-voice` select its configured engine. `--provider auto` explicitly
-keeps that service selection; any other explicit provider also wins. An explicit
-`--voice` skips avatar default selection, preserving the service's voice choice.
-The shared `off` setting stays off. Explicit provider ids fail clearly when the
+Without `--provider`, Avatar uses `auto` and lets `kilix-voice` select its
+configured engine and voice. It preserves the shared `off` setting and leaves
+the voice's rate untouched unless `--rate` is supplied. For an explicit CPU
+fallback, use `--provider espeak`. Explicit provider ids fail clearly when the
 daemon does not support them; executable paths, model paths, and URLs are never
 accepted.
 
@@ -219,16 +215,31 @@ provider/voice/rate selection, a timed demo, and asset-root overrides.
 ## Synchronization
 
 Chat uses per-owned-turn playback lifecycle state, not another client's global
-speaking flag. There is no played-sample feature timeline: mouth shapes are
-compatibility animation, not accurate phoneme timing. The head remains visible
+speaking flag. Each audible phrase is compiled once into a bounded mouth-shape
+timeline. English spelling cues (including vowel groups, lip closures, `f/v`
+and `th`) estimate syllable rhythm; punctuation inserts closed-mouth pauses.
+Other scripts use a simple vowel-shaped approximation. The timeline begins on
+observed playback, pauses across preparation gaps, and never loops after the
+phrase ends. Stop, mute, stale turns and disconnection stop its animation.
+The head remains visible
 in a compact header on narrow chat windows. Rendering and speech control are
 separated by a background worker, so synthesis and audio I/O do not run on the
 render thread. The fixed 60 Hz simulation is not a guarantee of 60 displayed FPS
 on every terminal transport.
 
-The seven mouth plates and backend-neutral provider field are already in place
-for the additive played-audio timeline. Until that shared contract lands, the
-UI says `compatibility lip sync` rather than claiming sample-accurate visemes.
+These are estimated timings, not phoneme timestamps from the voice engine.
+Pronunciation, spoken-text normalization and provider speed can differ from
+the estimate; the status line identifies estimated mouth timing. Standalone
+speech uses its existing, coarser service-status observation. No model or audio
+device is opened to calculate animation.
+
+Mouth shapes, emotions, ears and forelock poses crossfade through the shared
+`soft-raster` compositor. Syllable emphasis adds subtle head and flame movement;
+reduced-motion and mouth-only modes suppress those gestures. A lazy cache holds
+display-sized, feathered artwork plates, reusing them as the head moves. It is
+capped at 16 MiB per render context and clears on resize. Large displays or
+allocation pressure use the original artwork directly. There is no full-frame
+atlas of every possible expression combination.
 
 ## Deterministic rendering and tests
 
@@ -238,6 +249,7 @@ terminal or audio device:
 ```sh
 ./build/kilix-avatar \
   --emotion determination \
+  --say "Maybe we can try again." \
   --speaking \
   --frame-at 2.5 \
   --seed 42 \
@@ -285,6 +297,15 @@ The runtime decodes bounded, CRC-checked 1024×1024 PNGs through `kilix-assets`,
 normalizes the approved plates to common anchors once at startup, and keeps
 premultiplied render images under the pack's 192 MiB decoded-art ceiling.
 
+For an offline animation comparison, `make animation-preview` builds a renderer
+that reads a tab-separated storyboard: start seconds, end seconds, emotion,
+spoken text. An empty text field is an idle scene. Run
+`build/animation-preview ART_ROOT STORY.tsv WIDTH HEIGHT FRAMES` to emit raw
+RGBA video at 30 fps, or add `--benchmark` for CPU timings without video output.
+It uses the same state and renderer as the app; it opens no terminal or speech
+service. The tool also compiles against the previous Avatar headers and objects
+so both versions can render identical input for a side-by-side comparison.
+
 ## Artwork and licensing
 
 Code and product documentation are MIT licensed. Everything under `assets/` is
@@ -312,15 +333,15 @@ This direct application integration needs a voice companion advertising
 `owned-dictation/v1`, with a usable shared STT model and capture device. The
 development companion adds owner-scoped start, stop, and short-lived recording
 leases; an older companion reports the missing capability. The current trial
-uses Vosk small English with Piper Kristin and Qwen3 0.6B. The terminal's
+uses Vosk small English and Qwen3 0.6B. Speech follows the system voice. The terminal's
 top-bar dictation button intentionally rejects pixel panes; use Avatar's own
 Mic selector here.
 
 ## Codex companion
 
 Choose **Codex** beside the four local tiers, or launch with
-`kilix-avatar --chat --model codex --provider piper-en-us-kristin-medium`.
-Codex uses the signed-in CLI and an online model; Kristin remains local.
+`kilix-avatar --chat --model codex`.
+Codex uses the signed-in CLI and an online model; the system voice remains local.
 A terminal pane opens to Avatar's right, showing the live command and execution
 log. Final replies feed Avatar and its speech scheduler. Stop/Escape cancels
 execution; switching models preserves the shared workspace. New chat starts a

@@ -3,7 +3,7 @@
 
 Set KVA_VOICE_DAEMON to the daemon under test. Nothing opens an audio device.
 Set KVA_VOICE_TEST_ROOT to a short artifact directory for AF_UNIX path limits.
-For the Piper default check, also set KVA_PIPER_DATA_HOME to an already
+For the explicit Piper check, also set KVA_PIPER_DATA_HOME to an already
 installed model's data root and KVA_PIPER_BINARY to its provider executable.
 """
 from __future__ import annotations
@@ -154,14 +154,14 @@ class VoiceIntegration(unittest.TestCase):
         self.assertTrue(any(pcm))
         self.assertFalse(self.request({"op": "status"})["status"]["speaking"])
 
-    def test_real_piper_default_synthesizes_non_silent_audio(self):
+    def test_explicit_piper_synthesizes_non_silent_audio(self):
         if not (os.environ.get("KVA_PIPER_DATA_HOME") and os.environ.get("KVA_PIPER_BINARY")):
             self.skipTest("Set KVA_PIPER_DATA_HOME and KVA_PIPER_BINARY for opt-in Piper check")
         selection = subprocess.run([sys.executable, "-B", str(session.__file__), "--tts-default"],
                                    env=self.env, capture_output=True, text=True, timeout=20)
         self.assertEqual(selection.returncode, 0, selection.stderr)
-        self.assertEqual(selection.stdout.strip(), "piper-en-us-kristin-medium")
-        helper = Helper(self.endpoint, ("--provider", selection.stdout.strip()), self.env, voice=True)
+        self.assertEqual(selection.stdout.strip(), "auto")
+        helper = Helper(self.endpoint, ("--provider", "piper-en-us-kristin-medium"), self.env, voice=True)
         self.addCleanup(helper.close)
         helper.parent.settimeout(30)
         helper.until(session.READY)

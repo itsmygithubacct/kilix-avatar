@@ -43,6 +43,9 @@ typedef struct kva_speech_snapshot {
     bool speaking;
     bool request_owned;
     bool coarse_sync;
+    uint64_t utterance_id;
+    uint64_t playback_started_ns;
+    char text[KVA_TEXT_CAPACITY + 1u];
     char status[KVA_STATUS_CAPACITY];
 } kva_speech_snapshot;
 
@@ -52,6 +55,9 @@ typedef struct kva_speech {
     pthread_cond_t condition;
     kva_speech_command command;
     char pending_text[KVA_TEXT_CAPACITY + 1u];
+    char active_text[KVA_TEXT_CAPACITY + 1u];
+    uint64_t utterance_id;
+    uint64_t playback_started_ns;
     char provider[KVA_PROVIDER_CAPACITY];
     char voice[KVA_VOICE_CAPACITY];
     char socket_path[KVA_PATH_CAPACITY];
@@ -73,6 +79,17 @@ typedef struct kva_render_context {
     sr_canvas frame;
     uint8_t *rgba;
     size_t rgba_capacity;
+    /* Display-sized, feathered plates. Lazy, bounded, and retained while
+     * breathing moves/scales them; never a Cartesian atlas of all poses. */
+    struct {
+        sr_canvas canvas;
+        int x;
+        int y;
+    } sprites[30];
+    const kva_art_pack *sprite_pack;
+    int sprite_size;
+    size_t sprite_bytes;
+    uint64_t sprite_builds;
 } kva_render_context;
 
 typedef struct kva_app_config {

@@ -491,7 +491,12 @@ static void process_say(kva_speech *speech, const char *text)
         speech->speaking = true;
         speech->pending_visual_until_ns = kva_monotonic_ns() +
             (uint64_t)SPEECH_VISUAL_GRACE_MS * UINT64_C(1000000);
-        status_set(speech, "speech accepted - compatibility lip sync");
+        status_set(speech, "speech accepted");
+    }
+    if (speech->request_owned) {
+        ++speech->utterance_id;
+        speech->playback_started_ns = 0u;
+        (void)copy_text(speech->active_text, sizeof speech->active_text, text);
     }
     (void)pthread_mutex_unlock(&speech->mutex);
 }
@@ -550,9 +555,10 @@ static void process_status(kva_speech *speech)
     grace = speech->pending_visual_until_ns;
     if (owns) {
         if (speaking) {
+            if (!speech->saw_speaking) speech->playback_started_ns = kva_monotonic_ns();
             speech->saw_speaking = true;
             speech->speaking = true;
-            status_set(speech, "speaking - compatibility lip sync");
+            status_set(speech, "speaking - estimated mouth timing");
         } else if (saw || kva_monotonic_ns() >= grace) {
             speech->speaking = false;
             speech->request_owned = false;
@@ -745,7 +751,10 @@ void kva_speech_snapshot_read(kva_speech *speech,
     (void)pthread_mutex_lock(&speech->mutex);
     snapshot->daemon_available = speech->daemon_available;
     snapshot->engine_available = speech->engine_available;
-    snapshot->speaking = speech->speaking;
+    snapshot->speaking = speech->speaking && speech->saw_speaking;
+    snapshot->utterance_id = speech->utterance_id;
+    snapshot->playback_started_ns = speech->playback_started_ns;
+    (void)copy_text(snapshot->text, sizeof snapshot->text, speech->active_text);
     snapshot->request_owned = speech->request_owned;
     (void)copy_text(snapshot->status, sizeof snapshot->status, speech->status);
     (void)pthread_mutex_unlock(&speech->mutex);

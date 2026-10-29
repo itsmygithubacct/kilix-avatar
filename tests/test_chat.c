@@ -239,6 +239,30 @@ static void render_check(kva_chat *chat, const char *argv0, const char *output)
     assert(kva_text_init());
     assert(kva_art_find_root(NULL, argv0, root, sizeof root));
     assert(kva_art_pack_load(&pack, root, error, sizeof error));
+    {
+        kva_render_context cached = {0};
+        kva_state still;
+        kva_state_init(&still, 42u, KVA_MOTION_NONE);
+        assert(kva_render_context_resize(&cached, 640, 480));
+        for (unsigned int mood = 0u; mood < KVA_EMOTION_COUNT; ++mood) {
+            still.emotion = still.previous_emotion = (kva_emotion)mood;
+            for (unsigned int mouth = 0u; mouth < KVA_VISEME_COUNT; ++mouth) {
+                still.viseme = still.previous_viseme = (kva_viseme)mouth;
+                still.mouth_amount = 1.0f;
+                assert(kva_render_portrait(&cached, &pack, &still));
+            }
+        }
+        const uint64_t builds = cached.sprite_builds;
+        for (unsigned int frame_index = 0u; frame_index < 10u; ++frame_index)
+            assert(kva_render_portrait(&cached, &pack, &still));
+        assert(cached.sprite_builds == builds && builds == 15u);
+        assert(cached.sprite_bytes <= 16u * 1024u * 1024u);
+        assert(kva_render_context_resize(&cached, 216, 238));
+        assert(cached.sprite_bytes == 0u);
+        assert(kva_render_portrait(&cached, &pack, &still));
+        assert(cached.sprite_builds > builds);
+        kva_render_context_clear(&cached);
+    }
     assert(kva_render_context_resize(&render, 960, 720));
     kva_state_init(&state, 42u, KVA_MOTION_FULL);
     chat->focused = true;
@@ -452,14 +476,16 @@ static int backend_run(kva_chat *chat, const char *endpoint, const char *model,
         (void)printf("Reply %u: %s\n", index + 1u, chat->messages[chat->count - 1u].text);
         if (spoken) {
             bool saw_speaking = false;
+            bool saw_animation = false;
             deadline = kva_monotonic_ns() + UINT64_C(10000000000);
             do {
                 kva_chat_poll(chat);
                 saw_speaking = saw_speaking || chat->voice_speaking;
+                saw_animation = saw_animation || (chat->voice_speaking && chat->animation.count > 0u);
                 if (chat->voice_failed) break;
                 (void)usleep(1000u);
             } while ((!saw_speaking || chat->voice_pending) && kva_monotonic_ns() < deadline);
-            if (!saw_speaking || chat->voice_failed || chat->voice_pending) {
+            if (!saw_speaking || !saw_animation || chat->voice_failed || chat->voice_pending) {
                 (void)fprintf(stderr, "Voice lifecycle: %s\n", chat->voice_status);
                 return 1;
             }
@@ -561,6 +587,38 @@ static void test_codex_dropdowns(void)
     (void)close(pair[1]); (void)close(pair[0]); free(chat);
 }
 
+static void test_speech_animation_protocol(void)
+{
+    kva_chat *chat = calloc(1u, sizeof *chat);
+    int pair[2];
+    char message[256];
+    assert(chat != NULL && socketpair(AF_UNIX, SOCK_SEQPACKET, 0, pair) == 0);
+    chat->fd = pair[0];
+    chat->voice_enabled = true;
+    chat->turn = 7u;
+    const uint64_t started = kva_monotonic_ns();
+    (void)snprintf(message, sizeof message, "170\n%llu\nMama, five blue moons!",
+                   (unsigned long long)started);
+    emit(pair[1], 110u, 7u, "speaking\nSpeaking");
+    emit(pair[1], 115u, 6u, message);
+    kva_chat_poll(chat);
+    assert(chat->animation.count == 0u);
+    emit(pair[1], 115u, 7u, message);
+    kva_chat_poll(chat);
+    assert(chat->animation.count > 0u && chat->animation_started_ns == started);
+    kva_chat_toggle_voice(chat);
+    assert(!chat->voice_speaking && !chat->voice_enabled && chat->animation.count == 0u);
+    emit(pair[1], 110u, 7u, "speaking\nQueued before mute");
+    emit(pair[1], 115u, 7u, message); /* Already queued when mute was pressed. */
+    kva_chat_poll(chat);
+    assert(chat->animation.count == 0u && !chat->voice_enabled);
+    kva_chat_toggle_voice(chat);
+    emit(pair[1], 115u, 7u, message); /* Unmute must not revive the old phrase. */
+    kva_chat_poll(chat);
+    assert(chat->animation.count == 0u);
+    (void)close(pair[0]); (void)close(pair[1]); free(chat);
+}
+
 int main(int argc, char **argv)
 {
     kva_chat *chat = calloc(1u, sizeof *chat);
@@ -568,9 +626,7 @@ int main(int argc, char **argv)
     assert(chat != NULL);
     chat->fd = -1;
     chat->child = -1;
-    if (argc == 2 && strcmp(argv[1], "--default-provider-check") == 0) {
-        result = kva_chat_prefer_piper(argv[0]) ? 0 : 1;
-    } else if ((argc == 2 || argc == 3) && strcmp(argv[1], "--default-backend") == 0) {
+    if ((argc == 2 || argc == 3) && strcmp(argv[1], "--default-backend") == 0) {
         result = backend_run(chat, NULL, NULL, argv[0], false, false);
         if (result == 0 && argc == 3) render_check(chat, argv[0], argv[2]);
     } else if (argc >= 2 && strcmp(argv[1], "--render-benchmark") == 0) {
@@ -583,6 +639,7 @@ int main(int argc, char **argv)
         if (result == 0 && argc == 5) render_check(chat, argv[0], argv[4]);
     } else {
         test_microphone_controls();
+        test_speech_animation_protocol();
         test_codex_dropdowns();
         test_editing(chat);
         test_protocol(chat);

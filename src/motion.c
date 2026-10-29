@@ -75,9 +75,12 @@ void kva_state_init(kva_state *state, uint64_t seed,
     state->previous_emotion = KVA_EMOTION_NEUTRAL;
     state->emotion_mix = 1.0f;
     state->viseme = KVA_VISEME_REST;
+    state->previous_viseme = KVA_VISEME_REST;
+    state->viseme_mix = state->ear_mix = state->forelock_mix = 1.0f;
     state->eye_pose = KVA_EYE_OPEN;
     state->ear_pose = KVA_EARS_RELAXED;
     state->forelock_pose = KVA_FORELOCK_MEDIUM;
+    state->previous_forelock_pose = KVA_FORELOCK_MEDIUM;
     state->motion_mode = motion_mode;
     state->next_blink_tick = random_range(state, 150u, 280u);
     state->next_gaze_tick = random_range(state, 210u, 330u);
@@ -100,7 +103,12 @@ void kva_state_set_speaking(kva_state *state, bool speaking)
     if (state == NULL || state->speaking == speaking) return;
     state->speaking = speaking;
     state->next_viseme_tick = state->tick;
-    if (!speaking) state->viseme = KVA_VISEME_REST;
+    if (!speaking) {
+        state->previous_viseme = state->viseme;
+        state->viseme = KVA_VISEME_REST;
+        state->viseme_mix = 0.0f;
+        state->speech_emphasis = 0.0f;
+    }
 }
 
 void kva_state_set_motion_mode(kva_state *state, kva_motion_mode mode)
@@ -110,6 +118,9 @@ void kva_state_set_motion_mode(kva_state *state, kva_motion_mode mode)
     if (mode != KVA_MOTION_FULL) {
         state->ear_pose = KVA_EARS_RELAXED;
         state->forelock_pose = KVA_FORELOCK_MEDIUM;
+        state->previous_ear_pose = state->ear_pose;
+        state->previous_forelock_pose = state->forelock_pose;
+        state->ear_mix = state->forelock_mix = 1.0f;
     }
     if (mode == KVA_MOTION_NONE) {
         state->eye_pose = KVA_EYE_OPEN;
@@ -117,14 +128,14 @@ void kva_state_set_motion_mode(kva_state *state, kva_motion_mode mode)
     }
 }
 
-static kva_viseme next_viseme(kva_state *state)
+static kva_viseme next_viseme(const kva_state *state)
 {
     static const kva_viseme sequence[] = {
         KVA_VISEME_CLOSED_MBP, KVA_VISEME_OPEN_AH, KVA_VISEME_WIDE_EI,
         KVA_VISEME_OPEN_AH, KVA_VISEME_ROUND_OUWQ, KVA_VISEME_TEETH_FV,
         KVA_VISEME_OPEN_AH, KVA_VISEME_TONGUE_LTH, KVA_VISEME_REST
     };
-    return sequence[random_next(state) %
+    return sequence[(state->tick / 7u) %
                     (sizeof sequence / sizeof sequence[0])];
 }
 
@@ -147,15 +158,19 @@ static void update_blink(kva_state *state)
                 random_range(state, 150u, 310u);
         } else {
             const float phase = (float)elapsed / (float)duration;
-            state->blink_amount = phase < 0.5f
-                ? phase * 2.0f
-                : (1.0f - phase) * 2.0f;
+            state->blink_amount = phase < 0.33f
+                ? phase / 0.33f
+                : (1.0f - phase) / 0.67f;
         }
     }
 }
 
 static void update_gaze(kva_state *state)
 {
+    if (state->speaking) {
+        state->eye_pose = KVA_EYE_OPEN;
+        return;
+    }
     if (state->tick < state->next_gaze_tick) return;
     if (state->eye_pose == KVA_EYE_OPEN) {
         state->eye_pose = (random_next(state) & 1u) != 0u
@@ -171,10 +186,16 @@ static void update_gaze(kva_state *state)
 static void update_ears(kva_state *state)
 {
     if (state->tick < state->next_ear_tick) return;
+    state->previous_ear_pose = state->ear_pose;
+    state->ear_mix = 0.0f;
     if (state->ear_pose == KVA_EARS_RELAXED) {
-        state->ear_pose = (kva_ear_pose)random_range(
-            state, (uint64_t)KVA_EARS_PERKED,
-            (uint64_t)KVA_EAR_COCK_RIGHT);
+        state->ear_pose = state->emotion == KVA_EMOTION_SADNESS ||
+                          state->emotion == KVA_EMOTION_CONCERN ? KVA_EARS_BACK :
+                          state->emotion == KVA_EMOTION_THOUGHTFUL ? KVA_EAR_COCK_LEFT :
+                          state->emotion == KVA_EMOTION_JOY ||
+                          state->emotion == KVA_EMOTION_EXCITEMENT ? KVA_EARS_PERKED :
+                          (kva_ear_pose)random_range(state, (uint64_t)KVA_EARS_PERKED,
+                                                       (uint64_t)KVA_EAR_COCK_RIGHT);
         state->next_ear_tick = state->tick + random_range(state, 40u, 90u);
     } else {
         state->ear_pose = KVA_EARS_RELAXED;
@@ -192,25 +213,41 @@ void kva_state_step(kva_state *state)
     ++state->tick;
     if (state->emotion_mix < 1.0f)
         state->emotion_mix = clamp01(state->emotion_mix + 1.0f / 21.0f);
+    state->viseme_mix = clamp01(state->viseme_mix + 1.0f / 3.0f);
+    state->ear_mix = clamp01(state->ear_mix + 1.0f / 10.0f);
+    state->forelock_mix = clamp01(state->forelock_mix + 1.0f / 10.0f);
+    state->speech_beat = smooth_toward(state->speech_beat, state->speech_emphasis, 0.32f);
+    emotion_energy = state->emotion == KVA_EMOTION_EXCITEMENT ? 1.0f :
+                     state->emotion == KVA_EMOTION_DETERMINATION ? 0.85f :
+                     state->emotion == KVA_EMOTION_SADNESS ? 0.28f : 0.58f;
 
     if (state->motion_mode != KVA_MOTION_NONE) update_blink(state);
     if (state->motion_mode == KVA_MOTION_FULL) {
         update_gaze(state);
         update_ears(state);
-        state->forelock_pose = (kva_forelock_pose)(
-            KVA_FORELOCK_LOW + (state->tick / 13u) % KVA_FORELOCK_COUNT);
-        state->head_bob = sinf(time * 2.0f) * 0.009f;
-        state->head_sway = sinf(time * 0.73f) * 0.006f;
-        state->breath = 0.5f + 0.5f * sinf(time * 1.7f);
+        const float flicker = sinf(time * 2.3f) + 0.25f * sinf(time * 4.1f);
+        const kva_forelock_pose pose = flicker > 0.62f ? KVA_FORELOCK_HIGH :
+            flicker < -0.62f ? KVA_FORELOCK_LOW : KVA_FORELOCK_MEDIUM;
+        if (pose != state->forelock_pose) {
+            state->previous_forelock_pose = state->forelock_pose;
+            state->forelock_pose = pose;
+            state->forelock_mix = 0.0f;
+        }
+        state->head_bob = sinf(time * 1.7f) * (0.003f + emotion_energy * 0.004f) -
+                          state->speech_beat * 0.008f;
+        state->head_sway = sinf(time * 0.73f) * (0.002f + emotion_energy * 0.003f);
+        state->breath = 0.5f + 0.5f * sinf(time * 1.5f);
     } else {
         state->head_bob = 0.0f;
         state->head_sway = 0.0f;
         state->breath = 0.5f;
     }
 
-    if (state->speaking && state->tick >= state->next_viseme_tick) {
+    if (state->speaking && !state->speech_driven && state->tick >= state->next_viseme_tick) {
+        state->previous_viseme = state->viseme;
         state->viseme = next_viseme(state);
-        state->next_viseme_tick = state->tick + random_range(state, 4u, 9u);
+        state->viseme_mix = 0.0f;
+        state->next_viseme_tick = state->tick + 7u;
     }
     state->mouth_amount = smooth_toward(
         state->mouth_amount, state->speaking ? 1.0f : 0.0f,
@@ -220,11 +257,9 @@ void kva_state_step(kva_state *state)
         state->viseme = KVA_VISEME_REST;
     }
 
-    emotion_energy = state->emotion == KVA_EMOTION_EXCITEMENT ? 1.0f :
-                     state->emotion == KVA_EMOTION_DETERMINATION ? 0.85f :
-                     state->emotion == KVA_EMOTION_SADNESS ? 0.28f : 0.58f;
     if (state->motion_mode == KVA_MOTION_NONE) emotion_energy = 0.32f;
-    if (state->speaking) emotion_energy += 0.18f;
+    if (state->speaking && state->motion_mode == KVA_MOTION_FULL)
+        emotion_energy += 0.08f + state->speech_beat * 0.14f;
     state->flame_energy = clamp01(emotion_energy +
         (state->motion_mode == KVA_MOTION_FULL ? 0.08f * sinf(time * 5.3f)
                                                 : 0.0f));

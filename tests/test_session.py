@@ -608,19 +608,6 @@ class ControllerTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr.decode())
         self.assertIn(b"Hello from Kilix.", result.stdout)
 
-    def test_native_piper_default_bridge(self):
-        executable = os.environ.get("KVA_CHAT_TEST_BINARY")
-        if not executable:
-            self.skipTest("C bridge driver not supplied")
-        with tempfile.TemporaryDirectory() as root:
-            script = Path(root) / "default.py"
-            for output, expected in (("piper-en-us-kristin-medium", 0), ("auto", 1)):
-                script.write_text(f"print({output!r})\n")
-                env = dict(os.environ, KILIX_AVATAR_SESSION=str(script))
-                result = subprocess.run([executable, "--default-provider-check"], env=env,
-                                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=5)
-                self.assertEqual(result.returncode, expected, result.stderr.decode())
-
     def test_native_truncated_reply_and_retry(self):
         executable = os.environ.get("KVA_CHAT_TEST_BINARY")
         if not executable:

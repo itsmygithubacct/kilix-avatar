@@ -3,39 +3,21 @@
 from __future__ import annotations
 
 from pathlib import Path
-from copy import deepcopy
 import sys
 import threading
 import time
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "session"))
-from kilix_avatar_voice import (PIPER_MODEL, SpeechFilter, SpeechScheduler,
-                                phrase_end, piper_fits, readable_phrase)
+from kilix_avatar_voice import (SpeechFilter, SpeechScheduler, phrase_end,
+                                readable_phrase, select_default_provider)
 
 
-class PiperDefaultTests(unittest.TestCase):
-    def test_only_installed_live_fitting_piper_is_a_default(self):
-        report = {"schema": "plebian.models.voice-sizing/v1-development",
-                  "task": "tts", "resource_source": "live", "selected_model": None,
-                  "qualification_eligible": False,
-                  "candidates": [{"id": PIPER_MODEL, "task": "tts", "backend": "cpu",
-                                  "profile_id": "piper-en-us-kristin-medium-cpu-res02",
-                                  "installed": True, "runtime_supported": True,
-                                  "verdict": "estimated-fit",
-                                  "inference": {"verdict": "estimated-fit"}}]}
-        self.assertTrue(piper_fits(report))
-        for mutation in (
-                lambda r: r.update(resource_source="fixture"),
-                lambda r: r.update(selected_model=PIPER_MODEL),
-                lambda r: r["candidates"][0].update(installed=False),
-                lambda r: r["candidates"][0].update(runtime_supported=False),
-                lambda r: r["candidates"][0].update(verdict="unknown"),
-                lambda r: r["candidates"][0]["inference"].update(verdict="unknown"),
-                lambda r: r["candidates"][0].update(profile_id="different")):
-            changed = deepcopy(report)
-            mutation(changed)
-            self.assertFalse(piper_fits(changed))
+class SystemVoiceTests(unittest.TestCase):
+    def test_default_delegates_without_probing_or_changing_system_voice(self):
+        with patch("kilix_avatar_voice.subprocess.run", side_effect=AssertionError("No probe")):
+            self.assertEqual(select_default_provider(), "auto")
 
 
 class FakeVoice:
@@ -49,6 +31,7 @@ class FakeVoice:
         self.fail_playback = False
         self.invalid_state = False
         self.release = True
+        self.preparing = False
 
     def prepare(self, cancelled):
         return {"capabilities": ["owned-speech/v1"]}
@@ -78,12 +61,16 @@ class FakeVoice:
                 if record is None or record["owner"] != message["owner"]:
                     return {"ok": True, "state": "unknown", "turn": ""}
                 record["polls"] += 1
-                if self.fail_playback:
+                if self.preparing:
+                    record.update(state="preparing", playing=False)
+                elif self.fail_playback:
                     record.update(state="failed", error="Synthetic sink failure", playing=False)
                 elif self.invalid_state:
                     record.update(state="unsupported", playing=True)
                 elif self.release and record["polls"] >= 2:
                     record.update(state="completed", playing=False)
+                else:
+                    record.update(state="speaking", playing=True)
                 return dict(record, ok=True)
             if op == "owned-stop":
                 matches = self.active and self.active["owner"] == message["owner"] and self.active["turn"] == message["turn"]
@@ -94,6 +81,71 @@ class FakeVoice:
 
 
 class SpeechTests(unittest.TestCase):
+    def test_animation_clock_excludes_preparation_gaps(self):
+        client = FakeVoice()
+        client.release = False
+        animation, events = [], []
+        now = [1_000_000_000]
+        with patch("kilix_avatar_voice.time.monotonic_ns", side_effect=lambda: now[0]):
+            scheduler = SpeechScheduler(lambda *e: events.append(e),
+                animation_callback=lambda *e: animation.append(e), client_factory=lambda: client)
+            try:
+                scheduler.begin(3)
+                scheduler.feed(3, "A phrase.", final=True)
+                self.wait_for(lambda: len(animation) == 1)
+                self.assertEqual(animation[0][3], 1_000_000_000)
+                now[0] = 1_400_000_000
+                client.preparing = True
+                self.wait_for(lambda: any(e[1] == "preparing" for e in events))
+                now[0] = 2_000_000_000
+                client.preparing = False
+                self.wait_for(lambda: len(animation) == 2)
+                self.assertEqual(animation[1][3], 1_600_000_000)
+                self.assertEqual(animation[0][1], animation[1][1])
+            finally:
+                scheduler.close()
+
+    def test_identical_consecutive_phrases_have_distinct_playback_origins(self):
+        client = FakeVoice()
+        animation, events = [], []
+        scheduler = SpeechScheduler(lambda *e: events.append(e),
+            animation_callback=lambda *e: animation.append(e), client_factory=lambda: client)
+        self.addCleanup(scheduler.close)
+        scheduler.begin(4)
+        scheduler.feed(4, "Same. Same.", final=True)
+        self.wait_for(lambda: len(animation) == 2)
+        self.assertEqual([e[1] for e in animation], ["Same.", "Same."])
+        self.assertLess(animation[0][3], animation[1][3])
+        playing = [i for i, e in enumerate(events) if e[1] == "speaking"]
+        self.assertFalse(any(e[1] == "idle" for e in events[playing[0]:playing[-1]]))
+
+    def test_animation_uses_accepted_phrase_only_at_playback_and_system_voice(self):
+        client = FakeVoice()
+        client.release = False
+        client.preparing = True
+        animation = []
+        events = []
+        scheduler = SpeechScheduler(lambda *e: events.append(e),
+            animation_callback=lambda *e: animation.append(e), client_factory=lambda: client)
+        self.addCleanup(scheduler.close)
+        scheduler.begin(7)
+        scheduler.feed(7, "Mama. ```secret```", final=True)
+        self.wait_for(lambda: any(e[1] == "preparing" for e in events))
+        self.assertEqual(animation, [])
+        request = next(r for r in client.requests if r["op"] == "owned-speak")
+        self.assertNotIn("model", request)  # Service selects kilix-female-02 or any saved voice.
+        self.assertNotIn("voice", request)
+        client.preparing = False
+        self.wait_for(lambda: len(animation) == 1)
+        self.assertEqual(animation[0][0][0], 7)
+        self.assertEqual(animation[0][1], "Mama.")
+        self.assertGreater(animation[0][3], 0)
+        self.wait_for(lambda: len([r for r in client.requests if r["op"] == "owned-status"]) >= 5)
+        self.assertEqual(len(animation), 1)  # Polls must not restart the timeline.
+        scheduler.cancel(8)
+        self.wait_for(lambda: client.active["state"] == "cancelled")
+        self.assertEqual(len(animation), 1)
+
     def scheduler(self, client=None, enabled=True):
         client = client or FakeVoice()
         events = []

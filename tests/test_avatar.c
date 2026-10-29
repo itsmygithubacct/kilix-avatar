@@ -28,13 +28,22 @@ static bool same_state(const kva_state *left, const kva_state *right)
            left->emotion == right->emotion &&
            left->previous_emotion == right->previous_emotion &&
            left->viseme == right->viseme &&
+           left->previous_viseme == right->previous_viseme &&
            left->eye_pose == right->eye_pose &&
            left->ear_pose == right->ear_pose &&
            left->forelock_pose == right->forelock_pose &&
+           left->previous_ear_pose == right->previous_ear_pose &&
+           left->previous_forelock_pose == right->previous_forelock_pose &&
            left->motion_mode == right->motion_mode &&
            left->emotion_mix == right->emotion_mix &&
            left->blink_amount == right->blink_amount &&
            left->mouth_amount == right->mouth_amount &&
+           left->viseme_mix == right->viseme_mix &&
+           left->ear_mix == right->ear_mix &&
+           left->forelock_mix == right->forelock_mix &&
+           left->speech_emphasis == right->speech_emphasis &&
+           left->speech_beat == right->speech_beat &&
+           left->speech_driven == right->speech_driven &&
            left->head_bob == right->head_bob &&
            left->head_sway == right->head_sway &&
            left->breath == right->breath &&
@@ -124,10 +133,52 @@ static bool test_utf8(void)
     return true;
 }
 
+static bool test_speech_timeline(void)
+{
+    kva_speech_plan plan;
+    kva_state state;
+    uint32_t slow;
+    CHECK(kva_speech_plan_build(&plan, "Mama, five blue moons!", 120));
+    slow = plan.duration_ms;
+    CHECK(kva_speech_plan_build(&plan, "Mama, five blue moons!", 240));
+    CHECK(plan.duration_ms < slow);
+    kva_state_init(&state, 42u, KVA_MOTION_FULL);
+    kva_state_follow_speech(&state, &plan, 0u, true);
+    CHECK(state.viseme == KVA_VISEME_CLOSED_MBP);
+    bool saw_pause = false, saw_lip = false, saw_round = false;
+    for (uint32_t ms = 0u; ms < plan.duration_ms; ms += 10u) {
+        kva_state_follow_speech(&state, &plan, ms, true);
+        kva_state_step(&state);
+        saw_pause = saw_pause || state.viseme == KVA_VISEME_REST;
+        saw_lip = saw_lip || state.viseme == KVA_VISEME_TEETH_FV;
+        saw_round = saw_round || state.viseme == KVA_VISEME_ROUND_OUWQ;
+    }
+    CHECK(saw_pause && saw_lip && saw_round);
+    kva_state_follow_speech(&state, &plan, plan.duration_ms + 1000u, true);
+    for (unsigned int tick = 0u; tick < 120u; ++tick) kva_state_step(&state);
+    CHECK(state.viseme == KVA_VISEME_REST); /* Never loop an exhausted phrase. */
+    kva_state_follow_speech(&state, &plan, 0u, true);
+    CHECK(state.viseme == KVA_VISEME_CLOSED_MBP); /* Identical next phrase restarts. */
+    kva_state_follow_speech(&state, &plan, 20u, false);
+    for (unsigned int tick = 0u; tick < 30u; ++tick) kva_state_step(&state);
+    CHECK(state.viseme == KVA_VISEME_REST && state.mouth_amount == 0.0f);
+    CHECK(kva_speech_plan_build(&plan, "猫 café 123", 0));
+    CHECK(!kva_speech_plan_build(&plan, "\xff", 170));
+    CHECK(plan.count == 0u);
+    char limit[KVA_TEXT_CAPACITY + 2u];
+    (void)memset(limit, 'a', sizeof limit - 1u);
+    limit[sizeof limit - 1u] = '\0';
+    CHECK(!kva_speech_plan_build(&plan, limit, 170));
+    limit[KVA_TEXT_CAPACITY] = '\0';
+    CHECK(kva_speech_plan_build(&plan, limit, 170));
+    CHECK(plan.count <= KVA_SPEECH_CUES);
+    return true;
+}
+
 int main(void)
 {
     if (!test_emotions() || !test_determinism() || !test_motion_modes() ||
-        !test_utf8())
+        !test_utf8() || !test_speech_timeline())
         return EXIT_FAILURE;
     (void)puts("avatar state tests: PASS");
     return EXIT_SUCCESS;

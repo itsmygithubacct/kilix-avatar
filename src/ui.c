@@ -35,7 +35,7 @@ static void status_text(const kva_speech_snapshot *speech,
     const char *voice_status;
 
     if (speech == NULL) voice_status = "visual mode";
-    else if (speech->speaking) voice_status = "speaking - coarse sync";
+    else if (speech->speaking) voice_status = "speaking - estimated timing";
     else if (!speech->daemon_available) voice_status = speech->status;
     else voice_status = speech->status[0] != '\0' ? speech->status : "voice ready";
     (void)snprintf(output, capacity, "%s  |  emotion: %s  |  motion: %s",

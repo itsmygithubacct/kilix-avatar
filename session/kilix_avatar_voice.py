@@ -16,8 +16,6 @@ import sys
 import threading
 import time
 
-PIPER_MODEL = "piper-en-us-kristin-medium"
-
 
 class VoiceError(Exception):
     pass
@@ -52,50 +50,9 @@ def voice_installation():
     raise VoiceError("Install compatible kilix-voice, or set KILIX_VOICED to its installed executable")
 
 
-def piper_fits(report: dict) -> bool:
-    """Avatar policy: prefer installed Piper when the live voice sizing says it fits."""
-    if (not isinstance(report, dict)
-            or report.get("schema") != "plebian.models.voice-sizing/v1-development"
-            or report.get("task") != "tts"
-            or report.get("resource_source") != "live"
-            or report.get("selected_model", "missing") is not None
-            or report.get("qualification_eligible") is not False):
-        return False
-    candidates = report.get("candidates")
-    if not isinstance(candidates, list):
-        return False
-    matches = [row for row in candidates if isinstance(row, dict) and row.get("id") == PIPER_MODEL]
-    if len(matches) != 1:
-        return False
-    row = matches[0]
-    return (row.get("task") == "tts" and row.get("backend") == "cpu"
-            and row.get("profile_id") == "piper-en-us-kristin-medium-cpu-res02"
-            and row.get("installed") is True and row.get("runtime_supported") is True
-            and row.get("verdict") == "estimated-fit"
-            and isinstance(row.get("inference"), dict)
-            and row["inference"].get("verdict") == "estimated-fit")
-
-
 def select_default_provider() -> str:
-    """Choose this avatar's default without changing shared speech settings."""
-    try:
-        daemon, _ = voice_installation()
-        from voicelib import settings
-        if settings.tts_engine() == "off":
-            return "auto"
-        tool = daemon.with_name("kilix-tts")
-        if not tool.is_file() or not os.access(tool, os.X_OK):
-            found = shutil.which("kilix-tts")
-            if found is None:
-                return "auto"
-            tool = Path(found)
-        result = subprocess.run([str(tool), "--recommend", "--json"],
-                                capture_output=True, timeout=17, check=False)
-        if result.returncode or len(result.stdout) > 1024 * 1024:
-            return "auto"
-        return PIPER_MODEL if piper_fits(json.loads(result.stdout)) else "auto"
-    except (OSError, ValueError, subprocess.TimeoutExpired, VoiceError, ImportError):
-        return "auto"
+    """Follow the shared service's configured system voice, including off."""
+    return "auto"
 
 
 class VoiceClient:
@@ -251,8 +208,9 @@ def readable_phrase(text: str) -> str:
 class SpeechScheduler:
     """One serial utterance plus a bounded answer buffer; generation never waits on audio."""
     def __init__(self, callback, *, enabled=True, provider="auto", voice=None,
-                 rate=0, client_factory=VoiceClient):
+                 rate=0, client_factory=VoiceClient, animation_callback=None):
         self.callback = callback
+        self.animation_callback = animation_callback
         self.enabled = enabled
         self.provider, self.voice, self.rate = provider, voice, rate
         self.client_factory = client_factory
@@ -372,6 +330,8 @@ class SpeechScheduler:
                 with self.condition:
                     self.condition.wait(0.05)
             started = time.monotonic()
+            playing_since = None
+            played_ns = 0
             while self.valid(token) and self.active_turn:
                 reply = self.client.request({"op": "owned-status", "owner": self.owner,
                                              "utterance": self.active_utterance})
@@ -380,6 +340,10 @@ class SpeechScheduler:
                 state = reply.get("state")
                 if state == "completed":
                     self.active_turn = self.active_utterance = ""
+                    # Close the mouth without briefly admitting microphone
+                    # capture between queued phrases. run() emits idle once
+                    # it has actually drained the speech queue.
+                    self.emit(epoch, "preparing", "Preparing speech")
                     return
                 if state in ("cancelled", "superseded", "failed", "expired", "unknown"):
                     raise VoiceError(reply.get("error") or f"Speech {state}; automatic speech stopped")
@@ -387,8 +351,17 @@ class SpeechScheduler:
                     raise VoiceError("Voice service returned an unsupported lifecycle state")
                 if time.monotonic() - started > 120:
                     raise VoiceError("Voice utterance exceeded its time limit")
-                self.emit(epoch, "speaking" if reply.get("playing") else "preparing",
-                          "Compatibility lip sync" if reply.get("playing") else "Preparing speech")
+                playing = bool(reply.get("playing"))
+                now_ns = time.monotonic_ns()
+                self.emit(epoch, "speaking" if playing else "preparing",
+                          "Speaking · estimated mouth timing" if playing else "Preparing speech")
+                if playing and playing_since is None:
+                    playing_since = now_ns
+                    if self.animation_callback is not None and self.valid(token):
+                        self.animation_callback(token, phrase, self.rate, now_ns - played_ns)
+                elif not playing and playing_since is not None:
+                    played_ns += now_ns - playing_since
+                    playing_since = None
                 with self.condition:
                     self.condition.wait(0.05)
         finally:
@@ -427,7 +400,7 @@ class SpeechScheduler:
                         phrase = readable_phrase(self.buffer[:cut]) if cut else ""
                         self.buffer = self.buffer[cut:]
                     if not phrase:
-                        self.emit(token[0], "idle", "Voice on · compatibility lip sync")
+                        self.emit(token[0], "idle", "Voice on")
                         with self.condition:
                             self.condition.wait(0.05)
                         continue

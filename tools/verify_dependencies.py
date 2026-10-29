@@ -8,7 +8,7 @@ import subprocess
 
 EXPECTED = {
     "kitty-terminal-session": "b6b4e1e4b6933d60bfc919a90d8e1f6f86b20e77",
-    "soft-raster": "2c3a1008b82456a6d96c1c65557e4e396ffcb61c",
+    "soft-raster": "84330500c10852e2bec72d97db28a46b57bacf10",
     "kilix-assets SDK": "3fc7d8b624385aa070da0acd0720b063becfcc12",
 }
 

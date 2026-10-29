@@ -2,6 +2,14 @@
 
 ## Unreleased — 0.1.0
 
+- Replace random chat mouth changes with bounded, phrase-specific estimated
+  syllable cues, closed-mouth pauses, playback gating and smooth pose transitions.
+- Cache display-sized masked plates within 16 MiB and crossfade sprites through
+  soft-raster without allocating a full frame for each expression combination.
+- Add an offline storyboard renderer for repeatable animation comparisons and
+  render CPU measurements; isolate test wizard state from the running desktop.
+- Follow the configured system voice, including kilix-female-02, instead of
+  choosing Kristin through an Avatar-specific model-sizing policy.
 - Render color emoji from installed bitmap fonts in chat history; show a
   visible fallback for unsupported characters instead of dropping them.
 - Use the evaluated Qwen3 4B Instruct chat model as the default when live

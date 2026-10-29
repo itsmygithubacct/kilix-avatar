@@ -6,7 +6,7 @@ components into its selected build directory. It does not modify those checkouts
 | Component | Tested source revision | Make override | Runtime/build role |
 | --- | --- | --- | --- |
 | `kitty-terminal-session` | `b6b4e1e4b6933d60bfc919a90d8e1f6f86b20e77` | `KITTY_TERMINAL_SESSION_DIR` | terminal lifecycle, input, resize and Kitty framebuffer presentation |
-| `soft-raster` | `2c3a1008b82456a6d96c1c65557e4e396ffcb61c` | `SOFT_RASTER_DIR` | deterministic premultiplied CPU composition and UI primitives |
+| `soft-raster` | `84330500c10852e2bec72d97db28a46b57bacf10` | `SOFT_RASTER_DIR` | deterministic premultiplied CPU composition and UI primitives |
 | `kilix-assets` in `kilix-game-sdk` | SDK `3fc7d8b624385aa070da0acd0720b063becfcc12` | `KILIX_ASSETS_DIR` | bounded PNG decode and asset safety |
 
 Release clones use the pinned `third_party` submodules. Run `git submodule update --init --recursive` before building. The fallback `SOURCE_HOME=../..` matches the GPU Terminal workspace layout.
@@ -59,9 +59,8 @@ installed model as an automatic fallback. The sizer report itself is read-only
 and cannot install or admit a model. Avatar's automatic default asks Ollama
 for CPU execution, matching the sizer's CPU-only fit contract; explicit model
 and endpoint choices do not inherit that override.
-For its Piper default, the avatar reads the companion `kilix-tts --recommend
---json` live model-sizer report. It requires the installed Kristin CPU profile
-to have an `estimated-fit` inference verdict; the sizer does not itself select
-the avatar provider. Older companions without this read-only action fall back
-to the daemon's `auto` setting. No sizing action installs a model or changes
-shared settings.
+Avatar's default provider is `auto`: the shared service selects the configured
+system voice and rate, including `kilix-female-02` when installed and selected.
+Avatar no longer invokes the voice model sizer or prefers Kristin. Explicit
+provider, voice and rate selections remain available; the shared off setting
+is respected.

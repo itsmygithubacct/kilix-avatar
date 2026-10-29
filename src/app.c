@@ -125,18 +125,18 @@ static void cycle_motion(kva_state *state)
     kva_state_set_motion_mode(state, next);
 }
 
-static void simulate_silent_speech(uint64_t *until, const char *text)
+static void simulate_silent_speech(uint64_t *until, kva_speech_plan *plan,
+                                   const char *text, int rate)
 {
-    size_t count = strlen(text);
-    uint64_t milliseconds = UINT64_C(1200) + (uint64_t)count * UINT64_C(55);
-    if (milliseconds > UINT64_C(12000)) milliseconds = UINT64_C(12000);
-    *until = kva_monotonic_ns() + milliseconds * UINT64_C(1000000);
+    (void)kva_speech_plan_build(plan, text, rate);
+    *until = kva_monotonic_ns() + (uint64_t)plan->duration_ms * UINT64_C(1000000);
 }
 
 static bool process_events(kittyts_session *terminal, kva_state *state,
                            kva_speech *speech, char *text, size_t *text_length,
                            size_t *paste_start, bool *paste_active,
-                           uint64_t *silent_speech_until, bool silent,
+                           uint64_t *silent_speech_until, kva_speech_plan *plan,
+                           int rate, bool silent,
                            bool *quit)
 {
     kittyin_event event;
@@ -191,7 +191,7 @@ static bool process_events(kittyts_session *terminal, kva_state *state,
                     key->key - KITTYKB_KEY_F1));
             } else if (edge && key->key == KITTYKB_KEY_ENTER) {
                 if (text_has_content(text)) {
-                    if (silent) simulate_silent_speech(silent_speech_until, text);
+                    if (silent) simulate_silent_speech(silent_speech_until, plan, text, rate);
                     else (void)kva_speech_say(speech, text);
                 }
             } else if (typed && key->key == KITTYKB_KEY_BACKSPACE) {
@@ -233,6 +233,7 @@ int kva_headless_run(const kva_app_config *config, const char *argv0)
     kva_render_context render = {0};
     kva_state state;
     kva_speech_snapshot speech = {0};
+    kva_speech_plan plan = {0};
     char root[KVA_PATH_CAPACITY];
     char error[KVA_STATUS_CAPACITY];
     uint64_t steps;
@@ -258,8 +259,13 @@ int kva_headless_run(const kva_app_config *config, const char *argv0)
     state.previous_emotion = config->emotion;
     state.emotion_mix = 1.0f;
     kva_state_set_speaking(&state, config->initial_speaking);
+    (void)kva_speech_plan_build(&plan, config->initial_text, config->rate);
     steps = (uint64_t)(config->headless_time * (double)KVA_SIMULATION_HZ);
-    for (index = 0u; index < steps; ++index) kva_state_step(&state);
+    for (index = 0u; index < steps; ++index) {
+        kva_state_follow_speech(&state, &plan, index * 1000u / KVA_SIMULATION_HZ,
+                                config->initial_speaking);
+        kva_state_step(&state);
+    }
     speech.speaking = config->initial_speaking;
     speech.coarse_sync = true;
     (void)snprintf(speech.status, sizeof speech.status,
@@ -287,6 +293,8 @@ int kva_app_run(const kva_app_config *config, const char *argv0)
     kva_render_context render = {0};
     kva_speech speech = {0};
     kva_speech_snapshot snapshot = {0};
+    kva_speech_plan plan = {0};
+    uint64_t speech_id = 0u;
     kva_state state;
     kittyts_session terminal;
     kittyts_options options;
@@ -369,7 +377,7 @@ int kva_app_run(const kva_app_config *config, const char *argv0)
     kva_state_init(&state, config->seed, config->motion_mode);
     kva_state_set_emotion(&state, config->emotion);
     if (text_has_content(text) && (config->initial_text != NULL || config->demo)) {
-        if (config->silent) simulate_silent_speech(&silent_speech_until, text);
+        if (config->silent) simulate_silent_speech(&silent_speech_until, &plan, text, config->rate);
         else (void)kva_speech_say(&speech, text);
     }
     started = kva_monotonic_ns();
@@ -388,7 +396,7 @@ int kva_app_run(const kva_app_config *config, const char *argv0)
         accumulator += elapsed;
         if (!process_events(&terminal, &state, &speech, text, &text_length,
                             &paste_start, &paste_active, &silent_speech_until,
-                            config->silent, &quit)) {
+                            &plan, config->rate, config->silent, &quit)) {
             failed = true;
             break;
         }
@@ -400,7 +408,20 @@ int kva_app_run(const kva_app_config *config, const char *argv0)
                            snapshot.speaking ? "silent animation preview"
                                              : "silent mode");
         }
-        kva_state_set_speaking(&state, snapshot.speaking);
+        uint64_t speech_elapsed = 0u;
+        if (config->silent) {
+            const uint64_t speech_start = silent_speech_until > (uint64_t)plan.duration_ms * UINT64_C(1000000)
+                ? silent_speech_until - (uint64_t)plan.duration_ms * UINT64_C(1000000) : now;
+            if (now >= speech_start) speech_elapsed = (now - speech_start) / UINT64_C(1000000);
+        } else {
+            if (snapshot.utterance_id != speech_id) {
+                speech_id = snapshot.utterance_id;
+                (void)kva_speech_plan_build(&plan, snapshot.text, config->rate);
+            }
+            if (snapshot.playback_started_ns != 0u && now >= snapshot.playback_started_ns)
+                speech_elapsed = (now - snapshot.playback_started_ns) / UINT64_C(1000000);
+        }
+        kva_state_follow_speech(&state, &plan, speech_elapsed, snapshot.speaking);
         while (accumulator >= step_ns && catchup < APP_MAX_CATCHUP_STEPS) {
             kva_state_step(&state);
             accumulator -= step_ns;
@@ -603,9 +624,13 @@ int kva_chat_run(const kva_app_config *config, const char *argv0)
         last_time = now;
         if (!chat_events(&terminal, chat, &state, &quit)) { failed = true; break; }
         kva_chat_poll(chat);
-        kva_state_set_speaking(&state, chat->voice_speaking);
+        const uint64_t speech_elapsed = now >= chat->animation_started_ns
+            ? (now - chat->animation_started_ns) / UINT64_C(1000000) : 0u;
+        kva_state_follow_speech(&state, &chat->animation, speech_elapsed,
+            chat->voice_speaking && chat->animation.count > 0u);
         if (pending_initial && chat->ready && kva_chat_submit(chat)) pending_initial = false;
-        kva_state_set_emotion(&state, chat->busy ? KVA_EMOTION_THOUGHTFUL : config->emotion);
+        kva_state_set_emotion(&state, chat->busy && !chat->voice_speaking
+                                      ? KVA_EMOTION_THOUGHTFUL : config->emotion);
         while (accumulator >= step) {
             kva_state_step(&state);
             accumulator -= step;

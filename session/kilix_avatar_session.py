@@ -44,6 +44,7 @@ READY, MODELS, DELTA, DONE, ERROR, CANCELLED, STATUS, RESTORE_USER, RESTORE_ANSW
 CODEX_SETUP = 10
 CODEX_CONFIG, CODEX_MODELS, CODEX_SELECTION = 9, 113, 114
 VOICE_STATE = 110
+SPEECH_ANIMATION = 115
 SYSTEM = ("You are Kilix, a friendly, thoughtful fire-kitten companion. "
           "Answer the user's actual question directly and accurately. Be concise by "
           "default, but provide useful detail when needed. Never pretend to have "
@@ -601,7 +602,14 @@ class Session:
         self.channel.settimeout(0.1)
         self.voice_busy = False
         self.microphone = Microphone(self.microphone_event)
-        self.speech = SpeechScheduler(self.voice_event, **(voice_options or {"enabled": False}))
+        self.speech = SpeechScheduler(self.voice_event, animation_callback=self.animation_event,
+                                      **(voice_options or {"enabled": False}))
+
+    def animation_event(self, token, phrase, rate, started_ns):
+        with self.guard:
+            if token[0] == self.turn and not self.closed and self.speech.valid(token):
+                self.send(SPEECH_ANIMATION, self.turn,
+                          f"{rate}\n{started_ns}\n{clean_text(phrase)}")
 
     def microphone_event(self, epoch, state, detail):
         if not self.closed:
@@ -858,8 +866,9 @@ class Session:
                     self.microphone.command(turn, text)
                     continue
                 if kind == VOICE:
-                    if turn == self.turn and text in ("0", "1"):
-                        self.speech.set_enabled(text == "1")
+                    with self.guard:
+                        if turn == self.turn and text in ("0", "1"):
+                            self.speech.set_enabled(text == "1")
                     continue
                 if kind not in {SUBMIT, CANCEL, RESET, SELECT, REFRESH, CODEX_CONFIG, CODEX_SETUP}:
                     raise SessionError("Unknown session command")

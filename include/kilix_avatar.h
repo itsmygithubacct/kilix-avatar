@@ -21,6 +21,8 @@ extern "C" {
 #define KVA_EAR_COUNT 5u
 #define KVA_FORELOCK_COUNT 5u
 #define KVA_TEXT_CAPACITY 4096u
+#define KVA_ANIMATION_VERSION 1
+#define KVA_SPEECH_CUES 4096u
 
 typedef enum kva_emotion {
     KVA_EMOTION_NEUTRAL = 0,
@@ -73,6 +75,23 @@ typedef enum kva_motion_mode {
     KVA_MOTION_NONE
 } kva_motion_mode;
 
+/* A bounded, allocation-free estimate from text, not a phoneme alignment
+ * supplied by the voice engine. Build once per utterance; sample by elapsed
+ * playback time. Unsupported scripts get a gentle syllable pulse. */
+typedef struct kva_speech_cue {
+    uint32_t end_ms;
+    kva_viseme viseme;
+    float emphasis;
+} kva_speech_cue;
+
+typedef struct kva_speech_plan {
+    kva_speech_cue cues[KVA_SPEECH_CUES];
+    size_t count;
+    uint32_t duration_ms;
+} kva_speech_plan;
+
+bool kva_speech_plan_build(kva_speech_plan *plan, const char *text, int rate);
+
 /* Pure, deterministic animation state. The render and speech owners only
  * communicate with it through explicit inputs, so a fixed seed and sequence
  * of calls reproduce the same frame state. */
@@ -87,18 +106,27 @@ typedef struct kva_state {
     kva_emotion emotion;
     kva_emotion previous_emotion;
     kva_viseme viseme;
+    kva_viseme previous_viseme;
     kva_eye_pose eye_pose;
     kva_ear_pose ear_pose;
     kva_forelock_pose forelock_pose;
+    kva_ear_pose previous_ear_pose;
+    kva_forelock_pose previous_forelock_pose;
     kva_motion_mode motion_mode;
     float emotion_mix;
     float blink_amount;
     float mouth_amount;
+    float viseme_mix;
+    float ear_mix;
+    float forelock_mix;
+    float speech_emphasis;
+    float speech_beat;
     float head_bob;
     float head_sway;
     float breath;
     float flame_energy;
     bool speaking;
+    bool speech_driven;
 } kva_state;
 
 void kva_state_init(kva_state *state, uint64_t seed,
@@ -107,6 +135,8 @@ void kva_state_set_emotion(kva_state *state, kva_emotion emotion);
 void kva_state_set_speaking(kva_state *state, bool speaking);
 void kva_state_set_motion_mode(kva_state *state, kva_motion_mode mode);
 void kva_state_step(kva_state *state);
+void kva_state_follow_speech(kva_state *state, const kva_speech_plan *plan,
+                             uint64_t elapsed_ms, bool playing);
 
 const char *kva_emotion_name(kva_emotion emotion);
 bool kva_emotion_parse(const char *name, kva_emotion *emotion);

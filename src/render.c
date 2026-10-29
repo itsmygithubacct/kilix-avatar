@@ -5,7 +5,12 @@
 #include <string.h>
 
 enum {
-    ART_SIZE = 1024
+    ART_SIZE = 1024,
+    SPRITE_BYTES_LIMIT = 16 * 1024 * 1024,
+    MOUTH_FIRST = 8,
+    EYES_FIRST = 15,
+    EARS_FIRST = 20,
+    FORELOCK_FIRST = 25
 };
 
 typedef enum overlay_mask {
@@ -144,6 +149,7 @@ static void blend_premultiplied(uint32_t *destination, uint32_t source,
 }
 
 static void blit_overlay(sr_canvas *frame, const sr_canvas *source,
+                         const sr_canvas *second, float mix,
                          int head_x, int head_y, int head_size,
                          overlay_mask mask, float opacity)
 {
@@ -174,13 +180,110 @@ static void blit_overlay(sr_canvas *frame, const sr_canvas *source,
             const int source_x = (x - head_x) * ART_SIZE / head_size;
             const float coverage = overlay_coverage(mask, (float)source_x,
                                                     (float)source_y);
-            const uint32_t pixel = source->px[
+            uint32_t pixel = source->px[
                 (size_t)source_y * (size_t)source->w + (size_t)source_x];
+            if (second != source && mix > 0.0f) {
+                const uint32_t other = second->px[(size_t)source_y *
+                    (size_t)second->w + (size_t)source_x];
+                const unsigned int weight = (unsigned int)(clamp01(mix) * 256.0f + 0.5f);
+                uint32_t mixed = 0u;
+                for (unsigned int shift = 0u; shift < 32u; shift += 8u)
+                    mixed |= ((((pixel >> shift) & 255u) * (256u - weight) +
+                               ((other >> shift) & 255u) * weight + 128u) >> 8) << shift;
+                pixel = mixed;
+            }
             if ((pixel >> 24) != 0u && coverage > 0.001f)
                 blend_premultiplied(
                     &frame->px[(size_t)y * (size_t)frame->w + (size_t)x],
                     pixel, opacity * coverage);
         }
+    }
+}
+
+static void clear_sprites(kva_render_context *render)
+{
+    for (size_t i = 0u; i < 30u; ++i) sr_canvas_free(&render->sprites[i].canvas);
+    render->sprite_pack = NULL;
+    render->sprite_size = 0;
+    render->sprite_bytes = 0u;
+}
+
+static const sr_canvas *plate(const kva_art_pack *pack, unsigned int slot, int *mask)
+{
+    if (slot < MOUTH_FIRST) { *mask = -1; return &pack->emotions[slot].canvas; }
+    if (slot < EYES_FIRST) { *mask = OVERLAY_MOUTH; return &pack->visemes[slot - MOUTH_FIRST].canvas; }
+    if (slot < EARS_FIRST) { *mask = OVERLAY_EYES; return &pack->eyes[slot - EYES_FIRST].canvas; }
+    if (slot < FORELOCK_FIRST) { *mask = OVERLAY_EARS; return &pack->ears[slot - EARS_FIRST].canvas; }
+    *mask = OVERLAY_FORELOCK;
+    return &pack->forelocks[slot - FORELOCK_FIRST].canvas;
+}
+
+static bool prepare_sprite(kva_render_context *render, const kva_art_pack *pack,
+                            unsigned int slot, int size)
+{
+    int mask;
+    const sr_canvas *source = plate(pack, slot, &mask);
+    int x0 = 0, y0 = 0, x1 = ART_SIZE, y1 = ART_SIZE;
+    sr_canvas *sprite = &render->sprites[slot].canvas;
+    if (sprite->px != NULL) return true;
+    if (mask >= 0) mask_bounds((overlay_mask)mask, &x0, &y0, &x1, &y1);
+    x0 = x0 * size / ART_SIZE;
+    y0 = y0 * size / ART_SIZE;
+    x1 = (x1 * size + ART_SIZE - 1) / ART_SIZE;
+    y1 = (y1 * size + ART_SIZE - 1) / ART_SIZE;
+    const size_t bytes = (size_t)(x1 - x0) * (size_t)(y1 - y0) * 4u;
+    if (bytes > SPRITE_BYTES_LIMIT - render->sprite_bytes ||
+        !sr_canvas_init(sprite, x1 - x0, y1 - y0)) return false;
+    for (int y = y0; y < y1; ++y) {
+        const int sy = y * ART_SIZE / size;
+        for (int x = x0; x < x1; ++x) {
+            const int sx = x * ART_SIZE / size;
+            uint32_t pixel = source->px[(size_t)sy * (size_t)source->w + (size_t)sx];
+            if (mask >= 0) {
+                const unsigned int coverage = (unsigned int)(overlay_coverage(
+                    (overlay_mask)mask, (float)sx, (float)sy) * 255.0f + 0.5f);
+                uint32_t masked = 0u;
+                for (unsigned int shift = 0u; shift < 32u; shift += 8u)
+                    masked |= ((((pixel >> shift) & 255u) * coverage + 127u) / 255u) << shift;
+                pixel = masked;
+            }
+            sprite->px[(size_t)(y - y0) * (size_t)sprite->w + (size_t)(x - x0)] = pixel;
+        }
+    }
+    render->sprites[slot].x = x0;
+    render->sprites[slot].y = y0;
+    render->sprite_bytes += bytes;
+    ++render->sprite_builds;
+    return true;
+}
+
+static void draw_layer(kva_render_context *render, const kva_art_pack *pack,
+                       unsigned int first, unsigned int second, float mix,
+                       float opacity, int x, int y, int size)
+{
+    if (opacity <= 0.001f) return;
+    mix = clamp01(mix);
+    if (mix >= 1.0f) first = second;
+    if (mix <= 0.0f) second = first;
+    mix = mix * mix * (3.0f - 2.0f * mix);
+    if (prepare_sprite(render, pack, first, render->sprite_size) &&
+        prepare_sprite(render, pack, second, render->sprite_size)) {
+        const sr_canvas *a = &render->sprites[first].canvas;
+        const sr_canvas *b = &render->sprites[second].canvas;
+        const int x0 = render->sprites[first].x * size / render->sprite_size;
+        const int y0 = render->sprites[first].y * size / render->sprite_size;
+        const int x1 = ((render->sprites[first].x + a->w) * size + render->sprite_size - 1) / render->sprite_size;
+        const int y1 = ((render->sprites[first].y + a->h) * size + render->sprite_size - 1) / render->sprite_size;
+        sr_blit_scaled_mix(&render->frame, a, b, x + x0, y + y0,
+                            x1 - x0, y1 - y0, mix, opacity);
+    } else {
+        /* Large displays or allocation pressure retain the native art path;
+         * filling the cache must never cause a missing face or grow memory. */
+        int mask;
+        const sr_canvas *a = plate(pack, first, &mask);
+        const sr_canvas *b = plate(pack, second, &mask);
+        if (mask < 0) sr_blit_scaled_mix(&render->frame, a, b, x, y, size, size, mix, opacity);
+        else blit_overlay(&render->frame, a, b, mix, x, y, size, (overlay_mask)mask, opacity);
     }
 }
 
@@ -251,6 +354,7 @@ bool kva_render_context_resize(kva_render_context *render, int width,
     }
     sr_canvas_free(&render->frame);
     free(render->rgba);
+    clear_sprites(render);
     render->frame = replacement;
     render->rgba = rgba;
     render->rgba_capacity = byte_count;
@@ -262,6 +366,7 @@ void kva_render_context_clear(kva_render_context *render)
     if (render == NULL) return;
     sr_canvas_free(&render->frame);
     free(render->rgba);
+    clear_sprites(render);
     *render = (kva_render_context){0};
 }
 
@@ -277,10 +382,6 @@ static bool render_scene(kva_render_context *render, const kva_art_pack *pack,
     int head_x;
     int head_y;
     float scale_motion;
-    float current_mix;
-    const sr_canvas *previous;
-    const sr_canvas *current;
-    const sr_canvas *mouth;
 
     if (render == NULL || pack == NULL || state == NULL || !pack->loaded ||
         render->frame.px == NULL || render->rgba == NULL)
@@ -288,6 +389,11 @@ static bool render_scene(kva_render_context *render, const kva_art_pack *pack,
     available_height = (float)render->frame.h - ui_space - 34.0f;
     desired = minimum_float((float)render->frame.w * 0.77f, available_height * 1.08f);
     if (desired < 180.0f) desired = 180.0f;
+    if (render->sprite_pack != pack || render->sprite_size != (int)desired) {
+        clear_sprites(render);
+        render->sprite_pack = pack;
+        render->sprite_size = (int)desired;
+    }
     scale_motion = state->motion_mode == KVA_MOTION_FULL
         ? 1.0f + (state->breath - 0.5f) * 0.012f
         : 1.0f;
@@ -309,40 +415,34 @@ static bool render_scene(kva_render_context *render, const kva_art_pack *pack,
                     (float)head_size * 0.055f,
                     0x05060b, 0.42f);
 
-    previous = &pack->emotions[(unsigned int)state->previous_emotion].canvas;
-    current = &pack->emotions[(unsigned int)state->emotion].canvas;
-    sr_blit_scaled(&render->frame, previous, head_x, head_y,
-                   head_size, head_size, 1.0f);
-    current_mix = clamp01(state->emotion_mix);
-    if (current != previous && current_mix > 0.0f)
-        sr_blit_scaled(&render->frame, current, head_x, head_y,
-                       head_size, head_size, current_mix);
+    draw_layer(render, pack, (unsigned int)state->previous_emotion,
+        (unsigned int)state->emotion, state->emotion_mix, 1.0f, head_x, head_y, head_size);
 
     if (state->motion_mode == KVA_MOTION_FULL) {
-        blit_overlay(&render->frame,
-            &pack->ears[(unsigned int)state->ear_pose].canvas,
-            head_x, head_y, head_size, OVERLAY_EARS,
-            state->ear_pose == KVA_EARS_RELAXED ? 0.0f : 0.62f);
-        blit_overlay(&render->frame,
-            &pack->forelocks[(unsigned int)state->forelock_pose].canvas,
-            head_x, head_y, head_size, OVERLAY_FORELOCK, 0.42f);
+        const float ear_opacity = state->ear_pose == KVA_EARS_RELAXED ?
+            0.62f * (1.0f - state->ear_mix) : 0.62f;
+        draw_layer(render, pack, EARS_FIRST + (unsigned int)state->previous_ear_pose,
+            EARS_FIRST + (unsigned int)state->ear_pose, state->ear_mix,
+            ear_opacity, head_x, head_y, head_size);
+        draw_layer(render, pack, FORELOCK_FIRST + (unsigned int)state->previous_forelock_pose,
+            FORELOCK_FIRST + (unsigned int)state->forelock_pose, state->forelock_mix,
+            0.42f, head_x, head_y, head_size);
     }
     if (state->motion_mode != KVA_MOTION_NONE) {
         if (state->blink_amount > 0.0f)
-            blit_overlay(&render->frame,
-                &pack->eyes[KVA_EYE_CLOSED].canvas,
-                head_x, head_y, head_size, OVERLAY_EYES,
-                state->blink_amount);
+            draw_layer(render, pack, EYES_FIRST + KVA_EYE_CLOSED,
+                EYES_FIRST + KVA_EYE_CLOSED, 1.0f, state->blink_amount,
+                head_x, head_y, head_size);
         else if (state->eye_pose == KVA_EYE_GAZE_LEFT ||
                  state->eye_pose == KVA_EYE_GAZE_RIGHT)
-            blit_overlay(&render->frame,
-                &pack->eyes[(unsigned int)state->eye_pose].canvas,
-                head_x, head_y, head_size, OVERLAY_EYES, 0.72f);
+            draw_layer(render, pack, EYES_FIRST + (unsigned int)state->eye_pose,
+                EYES_FIRST + (unsigned int)state->eye_pose, 1.0f, 0.72f,
+                head_x, head_y, head_size);
     }
-    mouth = &pack->visemes[(unsigned int)state->viseme].canvas;
     if (state->mouth_amount > 0.0f)
-        blit_overlay(&render->frame, mouth, head_x, head_y, head_size,
-                     OVERLAY_MOUTH, state->mouth_amount);
+        draw_layer(render, pack, MOUTH_FIRST + (unsigned int)state->previous_viseme,
+            MOUTH_FIRST + (unsigned int)state->viseme, state->viseme_mix,
+            state->mouth_amount, head_x, head_y, head_size);
     draw_embers(&render->frame, state, head_x, head_y, head_size);
     if (!portrait) kva_ui_draw(&render->frame, state, text, speech, interactive);
     return sr_pack_rgba(&render->frame, render->rgba,

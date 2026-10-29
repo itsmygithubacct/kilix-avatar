@@ -60,7 +60,13 @@ typedef struct kva_chat {
     bool voice_failed;
     bool voice_pending;
     bool voice_speaking;
+    bool voice_toggle_pending;
     char voice_status[512];
+    kva_speech_plan animation;
+    char animation_text[KVA_TEXT_CAPACITY + 1u];
+    int animation_rate;
+    uint64_t animation_started_ns;
+    uint64_t animation_not_before_ns;
     unsigned int mic_mode; /* 0 off, 1 hold Space, 2 continuous while focused */
     uint32_t mic_epoch;
     bool mic_held;
@@ -88,7 +94,6 @@ typedef struct kva_chat {
 bool kva_chat_start(kva_chat *chat, const kva_app_config *config,
                     const char *argv0);
 bool kva_chat_helper_path(char *path, size_t capacity, const char *argv0);
-bool kva_chat_prefer_piper(const char *argv0);
 void kva_chat_close(kva_chat *chat);
 void kva_chat_poll(kva_chat *chat);
 bool kva_chat_submit(kva_chat *chat);

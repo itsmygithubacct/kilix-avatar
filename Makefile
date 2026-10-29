@@ -32,7 +32,7 @@ override CFLAGS += -std=c11 -pthread $(WARNINGS)
 LDLIBS += -lz -pthread -lm $(shell $(PKG_CONFIG) --libs freetype2 fontconfig)
 DEPFLAGS := -MMD -MP
 
-APP_SOURCES := src/main.c src/app.c src/assets.c src/motion.c src/render.c \
+APP_SOURCES := src/main.c src/app.c src/assets.c src/motion.c src/animation.c src/render.c \
 	src/speech.c src/ui.c src/chat.c src/chat_ui.c src/text.c
 APP_OBJECTS := $(patsubst src/%.c,$(BUILD_DIR)/%.o,$(APP_SOURCES))
 PROVIDER_OBJECTS := \
@@ -51,6 +51,7 @@ CHAT_TEST := $(BUILD_DIR)/test-chat
 DEPS := $(APP_OBJECTS:.o=.d) $(PROVIDER_OBJECTS:.o=.d) $(TEST_OBJECT:.o=.d) $(BUILD_DIR)/test_chat.d
 
 .PHONY: all art-check art-normalize check-dependencies clean install sanitize test uninstall verify-dependencies
+.PHONY: animation-preview
 
 SESSION_FILES := $(BUILD_DIR)/session/kilix_avatar_codex.py $(BUILD_DIR)/session/kilix_avatar_microphone.py $(BUILD_DIR)/session/kilix_avatar_session.py $(BUILD_DIR)/session/kilix_avatar_voice.py $(BUILD_DIR)/session/kilix_avatar_models.py
 INSTALL_ART_REL := $(patsubst assets/art/runtime/%,%,$(shell find assets/art/runtime/kilix -type f -name '*.png' | sort))
@@ -89,6 +90,11 @@ $(BUILD_DIR)/test_chat.o: tests/test_chat.c src/chat.h | $(BUILD_DIR)
 
 $(CHAT_TEST): $(BUILD_DIR)/test_chat.o $(filter-out $(BUILD_DIR)/main.o,$(APP_OBJECTS)) $(PROVIDER_OBJECTS)
 	$(CC) $(CFLAGS) $(LDFLAGS) $^ $(LDLIBS) -o $@
+
+animation-preview: $(BUILD_DIR)/animation-preview
+
+$(BUILD_DIR)/animation-preview: tools/animation_preview.c $(filter-out $(BUILD_DIR)/main.o,$(APP_OBJECTS)) $(PROVIDER_OBJECTS)
+	$(CC) $(CPPFLAGS) -Isrc $(CFLAGS) $(LDFLAGS) $^ $(LDLIBS) -o $@
 
 $(BUILD_DIR)/provider/kitty_terminal_session.o: \
 	$(KITTY_TERMINAL_SESSION_DIR)/src/kitty_terminal_session.c | $(BUILD_DIR)/provider
@@ -129,7 +135,7 @@ $(BUILD_DIR)/session/%.py: session/%.py
 	$(INSTALL) -d $(BUILD_DIR)/session
 	$(INSTALL) -m 0644 $< $@
 
-$(TEST): $(TEST_OBJECT) $(BUILD_DIR)/motion.o
+$(TEST): $(TEST_OBJECT) $(BUILD_DIR)/motion.o $(BUILD_DIR)/animation.o
 	$(CC) $(CFLAGS) $(LDFLAGS) $^ -lm -o $@
 
 art-check:
@@ -140,6 +146,8 @@ art-normalize:
 	$(PYTHON) tools/build_art_manifest.py
 	$(PYTHON) tools/validate_art_pack.py
 
+test: export GPU_TERMINAL_HOME := $(abspath $(BUILD_DIR))/test-home
+test: export KILIX95_STATE_HOME := $(abspath $(BUILD_DIR))/test-wizard-state
 test: check-dependencies art-check $(APP) $(TEST) $(CHAT_TEST) $(SESSION_FILES)
 	$(TEST)
 	mkdir -p $(BUILD_DIR)/test-tmp $(BUILD_DIR)/test-cache
