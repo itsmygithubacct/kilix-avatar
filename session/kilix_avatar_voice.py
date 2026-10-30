@@ -214,11 +214,12 @@ def readable_phrase(text: str) -> str:
 class SpeechScheduler:
     """One serial utterance plus a bounded answer buffer; generation never waits on audio."""
     def __init__(self, callback, *, enabled=True, provider="auto", voice=None,
-                 rate=0, client_factory=VoiceClient, animation_callback=None):
+                 rate=0, volume=100, client_factory=VoiceClient, animation_callback=None):
         self.callback = callback
         self.animation_callback = animation_callback
         self.enabled = enabled
         self.provider, self.voice, self.rate = provider, voice, rate
+        self.volume = volume
         self.client_factory = client_factory
         self.client = None
         self.owner = secrets.token_hex(16)
@@ -275,6 +276,13 @@ class SpeechScheduler:
         if self.client is not None:
             self.client.interrupt()
 
+    def set_volume(self, volume):
+        if type(volume) is not int or not 0 <= volume <= 100:
+            raise VoiceError("Avatar volume must be an integer from 0 to 100")
+        with self.condition:
+            self.volume = volume
+            self.condition.notify_all()
+
     def feed(self, epoch, text, *, final=False):
         with self.condition:
             if epoch != self.epoch or self.closed:
@@ -313,6 +321,13 @@ class SpeechScheduler:
         self.active_turn = ""
         request = {"op": "owned-speak", "owner": self.owner,
                    "utterance": self.active_utterance, "text": phrase}
+        volume_supported = "owned-speech-volume/v1" in status.get("capabilities", [])
+        with self.condition:
+            sent_volume = self.volume
+        if volume_supported:
+            request["volume"] = sent_volume
+        elif sent_volume != 100:
+            raise VoiceError("Update kilix-voice for Avatar volume control, then retry voice")
         if self.provider != "auto":
             request["model"] = self.provider
         if self.voice:
@@ -339,6 +354,16 @@ class SpeechScheduler:
             playing_since = None
             played_ns = 0
             while self.valid(token) and self.active_turn:
+                with self.condition:
+                    volume = self.volume
+                if volume != sent_volume:
+                    if not volume_supported:
+                        raise VoiceError("Update kilix-voice for Avatar volume control, then retry voice")
+                    changed = self.client.request({"op": "owned-volume", "owner": self.owner,
+                                                   "turn": self.active_turn, "volume": volume})
+                    if not changed.get("ok"):
+                        raise VoiceError(changed.get("error", "Avatar volume update failed"))
+                    sent_volume = volume
                 reply = self.client.request({"op": "owned-status", "owner": self.owner,
                                              "utterance": self.active_utterance})
                 if not reply.get("ok") or reply.get("turn") != self.active_turn:

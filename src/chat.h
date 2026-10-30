@@ -62,6 +62,11 @@ typedef struct kva_chat {
     bool voice_speaking;
     bool voice_toggle_pending;
     char voice_status[512];
+    int volume;
+    bool volume_ready;
+    bool volume_dragging;
+    bool volume_focused;
+    char volume_error[256];
     kva_speech_plan animation;
     char animation_text[KVA_TEXT_CAPACITY + 1u];
     int animation_rate;
@@ -105,6 +110,9 @@ void kva_chat_codex_config(kva_chat *chat, const char *model, const char *effort
 void kva_chat_select_model(kva_chat *chat, size_t index);
 void kva_chat_refresh(kva_chat *chat);
 void kva_chat_toggle_voice(kva_chat *chat);
+void kva_chat_set_volume(kva_chat *chat, int volume, bool save);
+bool kva_chat_volume_mouse(kva_chat *chat, int width, int height, int x, int y,
+                           const kittyin_mouse_event *mouse);
 void kva_chat_cycle_microphone(kva_chat *chat);
 void kva_chat_mic_focus(kva_chat *chat, bool focused);
 void kva_chat_click(kva_chat *chat, int width, int height, int x, int y);

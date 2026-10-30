@@ -2,6 +2,11 @@
 
 ## Unreleased — 0.1.0
 
+- Add a saved 0–100% Avatar conversation-volume slider with dragging, wheel
+  and keyboard controls, including changes during playback. Keep shared
+  system-announcement and intro/outro gain separate.
+- Find the managed voice runtime when a desktop launch omits the local bin
+  directory from PATH, restoring both speech and its mouth-animation events.
 - Make the default face animation morph corresponding features before texture
   blending. Blink and gaze geometry preserve the emotional brows without
   doubled eyes; ear/flame geometry replaces translucent head overlays.

@@ -21,7 +21,7 @@ static chat_layout layout_for(int width, int height)
 {
     const int sidebar = width >= 800 ? 238 : 0;
     return (chat_layout){ .left = sidebar + 24, .width = width - sidebar - 48,
-        .top = 122, .bottom = height - 180, .composer = height - 132,
+        .top = 162, .bottom = height - 180, .composer = height - 132,
         .sidebar = sidebar };
 }
 
@@ -123,10 +123,13 @@ static void draw_transcript(sr_canvas *frame, kva_chat *chat, chat_layout layout
 
 static void draw_empty(sr_canvas *frame, chat_layout layout)
 {
-    const int y = layout.top + 16;
-    label(frame, layout.left + 14, y, "Hello, I'm Kilix.", 28, ink);
-    (void)kva_text_wrap(frame, layout.left + 14, y + 48, layout.width - 32,
-        "Ask a question, think through an idea, or make something together.", BODY, muted, -1, NULL, NULL);
+    const int available = layout.bottom - layout.top;
+    const int y = layout.top + (available < 100 ? 0 : 16);
+    sr_canvas_set_clip(frame, layout.left, layout.top, layout.width, available);
+    label(frame, layout.left + 14, y, "Hello, I'm Kilix.", available < 100 ? 24 : 28, ink);
+    if (available >= 120)
+        (void)kva_text_wrap(frame, layout.left + 14, y + 48, layout.width - 32,
+            "Ask a question, think through an idea, or make something together.", BODY, muted, -1, NULL, NULL);
     if (layout.bottom - y > 180) {
         box(frame, layout.left + 14, y + 129, layout.width - 38, 43, 0x252530);
         label(frame, layout.left + 28, y + 139, "Help me make a plan", 16, accent);
@@ -135,6 +138,7 @@ static void draw_empty(sr_canvas *frame, chat_layout layout)
         box(frame, layout.left + 14, y + 182, layout.width - 38, 43, 0x252530);
         label(frame, layout.left + 28, y + 192, "Explain something interesting", 16, accent);
     }
+    sr_canvas_reset_clip(frame);
 }
 
 static const char *model_label(const char *model)
@@ -222,8 +226,8 @@ bool kva_chat_render(kva_render_context *render, const kva_art_pack *pack,
         sr_blit(frame, &chat->portrait.frame, 14, 99);
         label(frame, 32, 354, "A spark of conversation.", 14, accent);
         (void)kva_text_wrap(frame, 32, 386, 181,
-            codex ? "Codex handles your requests. Kristin speaks locally. Workspace and logs are saved on this machine." : "Local model and speech. Mic: Off / Press / On. Your conversation stays here.", 13, muted, -1, NULL, NULL);
-        if (frame->h >= 600) {
+            codex ? "Codex handles your requests. The system voice speaks locally. Workspace and logs are saved on this machine." : "Local model and speech. Mic: Off / Press / On. Your conversation stays here.", 13, muted, -1, NULL, NULL);
+        if (frame->h >= 720) {
             label(frame, 32, frame->h - 148, "Enter  Send", 12, muted);
             label(frame, 32, frame->h - 123, "Shift+Enter  New line", 12, muted);
             label(frame, 32, frame->h - 98, "Esc  Stop reply", 12, muted);
@@ -231,7 +235,8 @@ bool kva_chat_render(kva_render_context *render, const kva_art_pack *pack,
             label(frame, 32, frame->h - 48, "Ctrl+Q  Quit", 12, muted);
         }
     }
-    if (!codex) label(frame, layout.left, 95, codex ? "CODEX · SAVED WORKSPACE" : chat->persistent ? "SAVED CONVERSATION" : "TEMPORARY CONVERSATION", 11, muted);
+    if (!codex) ellipsis(frame, layout.left, 95, layout.width - 238,
+                        chat->persistent ? "SAVED CONVERSATION" : "TEMPORARY CONVERSATION", 11, muted);
     box(frame, layout.left + layout.width - 108, 91, 108, 24, 0x292936);
     label(frame, layout.left + layout.width - 100, 95,
           chat->voice_failed ? "Retry voice" : chat->voice_enabled ? "Voice on" : "Voice off", 11,
@@ -240,6 +245,21 @@ bool kva_chat_render(kva_render_context *render, const kva_art_pack *pack,
     label(frame, layout.left + layout.width - 216, 95,
           chat->mic_mode == 1u ? "Mic: Press" : chat->mic_mode == 2u ? "Mic: On" : "Mic: Off", 11,
           chat->mic_error ? 0xf5a29d : chat->mic_mode != 0u ? accent : muted);
+    {
+        const int left = layout.left + 112;
+        const int length = layout.width - 164;
+        const int y = layout.top - 22;
+        const int level = chat->volume < 0 ? 0 : chat->volume > 100 ? 100 : chat->volume;
+        const float fill = (float)length * (float)level / 100.0f;
+        char value[8];
+        (void)snprintf(value, sizeof value, "%d%%", level);
+        label(frame, layout.left, y - 8, "Avatar volume", 12, chat->volume_focused ? accent : muted);
+        sr_fill_round_rect(frame, (float)left, (float)y - 2.0f, (float)length, 4.0f, 2.0f, 0x4b4655, 1.0f);
+        if (fill > 0.0f) sr_fill_round_rect(frame, (float)left, (float)y - 2.0f, fill, 4.0f, 2.0f, accent, 1.0f);
+        if (chat->volume_focused) sr_fill_circle(frame, (float)left + fill, (float)y, 8.0f, ink, 1.0f);
+        sr_fill_circle(frame, (float)left + fill, (float)y, 6.0f, chat->volume_ready ? accent : muted, 1.0f);
+        label(frame, layout.left + layout.width - 40, y - 8, value, 12, ink);
+    }
     if (chat->count == 0u) draw_empty(frame, layout);
     else draw_transcript(frame, chat, layout);
     if (chat->scroll > 0) {
@@ -251,6 +271,8 @@ bool kva_chat_render(kva_render_context *render, const kva_art_pack *pack,
              (chat->voice_failed || chat->voice_pending) ? chat->voice_status : chat->status;
     if (!chat->busy && !chat->voice_pending && chat->mic_mode != 0u && chat->mic_status[0] != '\0')
         status = chat->mic_status;
+    if (chat->volume_error[0] != '\0') status = chat->volume_error;
+    else if (chat->volume_focused) status = "Avatar volume: arrows adjust, Home mutes, End sets 100%, Tab returns to chat";
     if (chat->busy && chat->started_ns != 0u) {
         const uint64_t now = kva_monotonic_ns();
         const uint64_t seconds = now >= chat->started_ns ? (now - chat->started_ns) / UINT64_C(1000000000) : 0u;
@@ -320,8 +342,37 @@ bool kva_chat_render(kva_render_context *render, const kva_art_pack *pack,
     return sr_pack_rgba(frame, render->rgba, render->rgba_capacity);
 }
 
+bool kva_chat_volume_mouse(kva_chat *chat, int width, int height, int x, int y,
+                           const kittyin_mouse_event *mouse)
+{
+    chat_layout layout = layout_for(width, height);
+    if (strcmp(chat->model, "codex") == 0) layout.top += 42;
+    if (!chat->volume_ready || chat->codex_menu || width < KVA_CHAT_MIN_WIDTH || height < KVA_CHAT_MIN_HEIGHT) return false;
+    const int left = layout.left + 112;
+    const int length = layout.width - 164;
+    const bool inside = x >= layout.left && x < layout.left + layout.width &&
+                        y >= layout.top - 36 && y < layout.top - 8;
+    if (mouse->action == KITTYIN_MOUSE_WHEEL && inside) {
+        kva_chat_set_volume(chat, chat->volume + (int)mouse->wheel_y * 5, true);
+        chat->volume_focused = true;
+        return true;
+    }
+    if (mouse->action == KITTYIN_MOUSE_PRESS && mouse->button == 1u && inside) {
+        chat->volume_dragging = chat->volume_focused = true;
+    } else if (!chat->volume_dragging) return false;
+    if (mouse->action == KITTYIN_MOUSE_PRESS || mouse->action == KITTYIN_MOUSE_MOVE ||
+        mouse->action == KITTYIN_MOUSE_RELEASE) {
+        const bool save = mouse->action == KITTYIN_MOUSE_RELEASE;
+        const int position = x < left ? 0 : x > left + length ? length : x - left;
+        kva_chat_set_volume(chat, (position * 100 + length / 2) / length, save);
+        if (save) chat->volume_dragging = false;
+    }
+    return true;
+}
+
 void kva_chat_click(kva_chat *chat, int width, int height, int x, int y)
 {
+    chat->volume_focused = false;
     chat_layout layout = layout_for(width, height);
     const bool codex = strcmp(chat->model, "codex") == 0;
     if (codex) layout.top += 42;

@@ -120,6 +120,21 @@ previous text. Voice errors do not remove the answer. Another client's audio is
 not interrupted to make room; prolonged contention is reported as a voice error.
 Chat has optional local microphone dictation, and no camera or autonomous tool interface.
 
+The Avatar volume slider controls conversational speech from 0–100% (default
+100%). Click, drag, or scroll over it; Tab focuses it for arrow keys (5% steps,
+Shift for 1%), Home for 0%, and End for 100%. Tab or Enter returns to the composer.
+Changes affect the current sentence and future replies without resynthesis;
+already buffered output can take a short time to drain. The setting is saved
+privately in `$XDG_CONFIG_HOME/kilix-avatar/volume.json` (normally
+`~/.config/kilix-avatar/volume.json`), independently of conversation history.
+Dragging saves on release. Zero silences the conversation while speech timing
+continues; Voice off cancels speech and discards queued text instead.
+
+Avatar volume never changes the system mixer, power/status announcement gain,
+or intro/outro music. Those retain their separate 20% cap. The shared voice
+service advertises `owned-speech-volume/v1`; an older service can still speak
+at 100%, but a quieter setting requires its update rather than being ignored.
+
 Stopping closes the active model connection immediately. The server owns its
 compute workers and may take longer to release them; a stopped reply is not proof
 that a slow backend has already become idle. The application does not restart a
@@ -193,7 +208,8 @@ daemon does not support them; executable paths, model paths, and URLs are never
 accepted.
 
 If `kilix-voiced` is not already running, the avatar looks for it through
-`KILIX_VOICED`, `PATH`, `GPU_TERMINAL_SOURCE_HOME`, and the normal sibling
+`KILIX_VOICED`, the managed voice runtime under the Kilix data directory,
+`PATH`, `GPU_TERMINAL_SOURCE_HOME`, and the normal sibling
 workspace layout, then starts it once. Set `--silent` for a visual-only speech
 preview that never opens an audio sink.
 

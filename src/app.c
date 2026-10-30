@@ -475,6 +475,10 @@ static bool chat_events(kittyts_session *terminal, kva_chat *chat,
         errno != EWOULDBLOCK && errno != EINTR) return false;
     while (kittyts_next_event(terminal, &event)) {
         if (event.kind == KITTYIN_EVENT_FOCUS) {
+            if (!event.data.focus.focused && chat->volume_dragging) {
+                kva_chat_set_volume(chat, chat->volume, true);
+                chat->volume_dragging = false;
+            }
             kva_chat_mic_focus(chat, event.data.focus.focused);
             continue;
         }
@@ -506,6 +510,7 @@ static bool chat_events(kittyts_session *terminal, kva_chat *chat,
             }
             x -= kittyts_origin_x(terminal);
             y -= kittyts_origin_y(terminal);
+            if (kva_chat_volume_mouse(chat, kittyts_width(terminal), kittyts_height(terminal), x, y, mouse)) continue;
             if (mouse->action == KITTYIN_MOUSE_WHEEL) {
                 if (chat->codex_menu) chat->codex_offset -= (int)mouse->wheel_y;
                 else chat->scroll -= (int)mouse->wheel_y * 81;
@@ -549,6 +554,8 @@ int kva_chat_run(const kva_app_config *config, const char *argv0)
     chat->child = -1;
     chat->focused = true;
     chat->persistent = config->conversation != NULL;
+    chat->volume = 100;
+    chat->volume_ready = config->headless_output != NULL;
     kittyts_session_init(&terminal);
     if (!kva_text_init()) {
         (void)fputs("kilix-avatar: cannot load a font through fontconfig/FreeType\n", stderr);

@@ -13,8 +13,8 @@
 #include <unistd.h>
 
 enum { CHAT_PACKET = 32768, CMD_SUBMIT = 1, CMD_CANCEL, CMD_RESET,
-       CMD_SELECT, CMD_SHUTDOWN, CMD_REFRESH, CMD_VOICE, CMD_MIC, CMD_CODEX_CONFIG, CMD_CODEX_SETUP, EV_READY = 101, EV_MODELS, EV_DELTA,
-       EV_DONE, EV_ERROR, EV_CANCELLED, EV_STATUS, EV_USER, EV_ANSWER, EV_VOICE, EV_MIC, EV_TRANSCRIPT, EV_CODEX_MODELS, EV_CODEX_SELECTION, EV_SPEECH_ANIMATION };
+       CMD_SELECT, CMD_SHUTDOWN, CMD_REFRESH, CMD_VOICE, CMD_MIC, CMD_CODEX_CONFIG, CMD_CODEX_SETUP, CMD_VOLUME, EV_READY = 101, EV_MODELS, EV_DELTA,
+       EV_DONE, EV_ERROR, EV_CANCELLED, EV_STATUS, EV_USER, EV_ANSWER, EV_VOICE, EV_MIC, EV_TRANSCRIPT, EV_CODEX_MODELS, EV_CODEX_SELECTION, EV_SPEECH_ANIMATION, EV_VOLUME };
 
 static void copy_string(char *target, size_t capacity, const char *source)
 {
@@ -124,7 +124,7 @@ bool kva_chat_start(kva_chat *chat, const kva_app_config *config, const char *ar
     *chat = (kva_chat){ .fd = -1, .child = -1, .focused = true,
                         .persistent = config->conversation != NULL,
                         .control_pending = KVA_CHAT_CONTROL_REFRESH,
-                        .voice_enabled = !config->silent };
+                        .voice_enabled = !config->silent, .volume = 100 };
     copy_string(chat->status, sizeof chat->status, "Connecting to your local model server...");
     if (!kva_chat_helper_path(path, sizeof path, argv0)) {
         copy_string(chat->status, sizeof chat->status, "Chat helper not found. Set KILIX_AVATAR_SESSION or install the application.");
@@ -262,6 +262,15 @@ void kva_chat_poll(kva_chat *chat)
                 chat->mic_error = strcmp(text, "error") == 0;
                 copy_string(chat->mic_status, sizeof chat->mic_status, detail);
             }
+            continue;
+        }
+        if (kind == EV_VOLUME) {
+            char *end;
+            const long volume = strtol(text, &end, 10);
+            if (end == text || *end != '\n' || volume < 0 || volume > 100) goto invalid;
+            if (!chat->volume_dragging) chat->volume = (int)volume;
+            chat->volume_ready = true;
+            copy_string(chat->volume_error, sizeof chat->volume_error, end + 1);
             continue;
         }
         if (turn != chat->turn) continue;
@@ -519,6 +528,17 @@ void kva_chat_refresh(kva_chat *chat)
     copy_string(chat->status, sizeof chat->status, "Reconnecting to the local model server...");
 }
 
+void kva_chat_set_volume(kva_chat *chat, int volume, bool save)
+{
+    char payload[32];
+    if (!chat->volume_ready) return;
+    if (volume < 0) volume = 0;
+    if (volume > 100) volume = 100;
+    if (volume == chat->volume && !save) return;
+    (void)snprintf(payload, sizeof payload, "%d\n%s", volume, save ? "save" : "preview");
+    if (send_command(chat, CMD_VOLUME, payload)) chat->volume = volume;
+}
+
 void kva_chat_toggle_voice(kva_chat *chat)
 {
     const bool enable = !chat->voice_enabled || chat->voice_failed;
@@ -569,6 +589,25 @@ void kva_chat_key(kva_chat *chat, const kittykb_event *key)
     uint32_t letter = key->key;
     size_t start, end;
     if (letter >= 'A' && letter <= 'Z') letter += 32u;
+    if (press && key->key == KITTYKB_KEY_TAB) {
+        chat->volume_focused = !chat->volume_focused;
+        return;
+    }
+    if (key->action != KITTYKB_ACTION_RELEASE && chat->volume_focused) {
+        int volume = chat->volume;
+        if (key->key == KITTYKB_KEY_LEFT || key->key == KITTYKB_KEY_DOWN) volume -= shift ? 1 : 5;
+        else if (key->key == KITTYKB_KEY_RIGHT || key->key == KITTYKB_KEY_UP) volume += shift ? 1 : 5;
+        else if (key->key == KITTYKB_KEY_HOME) volume = 0;
+        else if (key->key == KITTYKB_KEY_END) volume = 100;
+        else if (key->key == KITTYKB_KEY_ENTER || key->key == KITTYKB_KEY_ESCAPE) {
+            chat->volume_focused = false;
+            return;
+        } else if (ctrl) goto composer_key;
+        else return;
+        kva_chat_set_volume(chat, volume, true);
+        return;
+    }
+composer_key:
     if (press && ctrl && letter == 'd') {
         kva_chat_cycle_microphone(chat);
         return;

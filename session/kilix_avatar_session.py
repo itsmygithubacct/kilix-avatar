@@ -31,6 +31,7 @@ from kilix_avatar_microphone import Microphone
 from kilix_avatar_codex import CodexExec, model_catalog
 from kilix_avatar_models import DEFAULT_MODEL, EVALUATED, TIER_LABELS, exact_installed, fitted_default, select_default_model, sizer_executable, wizard_preference
 from kilix_avatar_bonsai import BonsaiRuntime
+from kilix_avatar_preferences import VolumePreference
 
 HEADER = struct.Struct("!4sIII")
 MAX_PACKET = 32768
@@ -46,6 +47,7 @@ CODEX_SETUP = 10
 CODEX_CONFIG, CODEX_MODELS, CODEX_SELECTION = 9, 113, 114
 VOICE_STATE = 110
 SPEECH_ANIMATION = 115
+VOLUME, VOLUME_STATE = 11, 116
 SYSTEM = ("You are Kilix, a friendly, thoughtful fire-kitten companion. "
           "Answer the user's actual question directly and accurately. Be concise by "
           "default, but provide useful detail when needed. Never pretend to have "
@@ -669,9 +671,33 @@ class Session:
         self.available = False
         self.channel.settimeout(0.1)
         self.voice_busy = False
+        self.volume_preference = VolumePreference()
+        self.volume_error = ""
+        try:
+            self.volume = self.volume_preference.load()
+        except (OSError, ValueError) as error:
+            self.volume = 0
+            self.volume_error = f"Could not load Avatar volume: {error}"
         self.microphone = Microphone(self.microphone_event)
         self.speech = SpeechScheduler(self.voice_event, animation_callback=self.animation_event,
-                                      **(voice_options or {"enabled": False}))
+                                      **dict(voice_options or {"enabled": False}, volume=self.volume))
+
+    def set_volume(self, text):
+        parts = text.split('\n')
+        if len(parts) != 2 or not re.fullmatch(r"[0-9]{1,3}", parts[0]) or parts[1] not in ('preview', 'save'):
+            raise SessionError("Invalid Avatar volume command")
+        volume = int(parts[0])
+        if not 0 <= volume <= 100:
+            raise SessionError("Avatar volume must be from 0 to 100")
+        self.speech.set_volume(volume)
+        self.volume = volume
+        if parts[1] == 'save':
+            self.volume_error = ""
+            try:
+                self.volume_preference.save(volume)
+            except (OSError, ValueError) as error:
+                self.volume_error = f"Volume changed but could not be saved: {error}"
+            self.send(VOLUME_STATE, 0, f"{volume}\n{clean_text(self.volume_error)}")
 
     def animation_event(self, token, phrase, rate, started_ns):
         with self.guard:
@@ -909,6 +935,7 @@ class Session:
                     self.send(ERROR, turn, self.error_text(error))
 
     def run(self) -> None:
+        self.send(VOLUME_STATE, 0, f"{self.volume}\n{clean_text(self.volume_error)}")
         self.worker = threading.Thread(target=self.discover, args=(0, self.request), daemon=True)
         self.worker.start()
         try:
@@ -928,6 +955,9 @@ class Session:
                 kind, turn, text = unpack(raw)
                 if kind == SHUTDOWN:
                     break
+                if kind == VOLUME:
+                    self.set_volume(text)
+                    continue
                 if kind == MIC:
                     if text not in {"off", "press", "on", "down", "up", "focus", "blur", "heartbeat", "cancel"}:
                         raise SessionError("Unknown microphone command")

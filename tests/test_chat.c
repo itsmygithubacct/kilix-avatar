@@ -648,6 +648,50 @@ static void test_codex_dropdowns(void)
     (void)close(pair[1]); (void)close(pair[0]); free(chat);
 }
 
+static void test_volume_controls(void)
+{
+    kva_chat *chat = calloc(1u, sizeof *chat);
+    int pair[2];
+    char raw[128];
+    assert(chat != NULL && socketpair(AF_UNIX, SOCK_SEQPACKET, 0, pair) == 0);
+    chat->fd = pair[0];
+    chat->turn = 7u;
+    emit(pair[1], 116u, 0u, "73\n"); /* Preference is independent of chat turn. */
+    kva_chat_poll(chat);
+    assert(chat->volume_ready && chat->volume == 73);
+    kittyin_mouse_event mouse = { .action = KITTYIN_MOUSE_PRESS, .button = 1u };
+    assert(kva_chat_volume_mouse(chat, 480, 420, 136, 140, &mouse));
+    assert(chat->volume_dragging && chat->volume == 0);
+    ssize_t size = recv(pair[1], raw, sizeof raw, MSG_DONTWAIT);
+    assert(size == 25 && memcmp(raw + 16, "0\npreview", 9u) == 0);
+    mouse.action = KITTYIN_MOUSE_MOVE;
+    assert(kva_chat_volume_mouse(chat, 480, 420, 1000, 200, &mouse));
+    assert(chat->volume == 100);
+    assert(recv(pair[1], raw, sizeof raw, MSG_DONTWAIT) == 27);
+    mouse.action = KITTYIN_MOUSE_RELEASE;
+    assert(kva_chat_volume_mouse(chat, 480, 420, 1000, 200, &mouse));
+    assert(!chat->volume_dragging && chat->volume_focused);
+    size = recv(pair[1], raw, sizeof raw, MSG_DONTWAIT);
+    assert(size == 24 && memcmp(raw + 16, "100\nsave", 8u) == 0);
+    key(chat, KITTYKB_KEY_LEFT, 0u);
+    assert(chat->volume == 95);
+    assert(recv(pair[1], raw, sizeof raw, MSG_DONTWAIT) == 23);
+    key(chat, KITTYKB_KEY_HOME, 0u);
+    assert(chat->volume == 0);
+    assert(recv(pair[1], raw, sizeof raw, MSG_DONTWAIT) == 22);
+    key(chat, KITTYKB_KEY_END, 0u);
+    assert(chat->volume == 100);
+    assert(recv(pair[1], raw, sizeof raw, MSG_DONTWAIT) == 24);
+    key(chat, KITTYKB_KEY_TAB, 0u);
+    assert(!chat->volume_focused);
+    key(chat, 'x', 0u);
+    assert(strcmp(chat->input, "x") == 0);
+    emit(pair[1], 116u, 0u, "100\nVolume changed but could not be saved");
+    kva_chat_poll(chat);
+    assert(strstr(chat->volume_error, "could not be saved") != NULL);
+    (void)close(pair[0]); (void)close(pair[1]); free(chat);
+}
+
 static void test_speech_animation_protocol(void)
 {
     kva_chat *chat = calloc(1u, sizeof *chat);
@@ -700,6 +744,7 @@ int main(int argc, char **argv)
         if (result == 0 && argc == 5) render_check(chat, argv[0], argv[4]);
     } else {
         test_microphone_controls();
+        test_volume_controls();
         test_speech_animation_protocol();
         test_codex_dropdowns();
         test_editing(chat);
