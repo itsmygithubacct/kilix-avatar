@@ -228,6 +228,49 @@ static void test_vertical_editing(void)
     free(chat);
 }
 
+static void face_coverage_check(void)
+{
+    kva_art_pack pack = {0};
+    kva_render_context render = {0};
+    kva_state state;
+    assert(sr_canvas_init(&pack.emotions[0].canvas, 1024, 1024));
+    sr_clear(&pack.emotions[0].canvas, 0xa02010u);
+    pack.loaded = true;
+    kva_state_init(&state, 42u, KVA_MOTION_NONE);
+    /* A fully opaque test plate must cover every scanline across the three
+     * cache bands, including fractional pixel boundaries at small sizes. */
+    const int sizes[][2] = {{216, 238}, {480, 540}, {640, 480}};
+    for (size_t i = 0u; i < sizeof sizes / sizeof sizes[0]; ++i) {
+        assert(kva_render_context_resize(&render, sizes[i][0], sizes[i][1]));
+        assert(kva_render_portrait(&render, &pack, &state));
+        for (int y = 22; y < 22 + render.sprite_size && y < render.frame.h; ++y) {
+            const uint32_t pixel = render.frame.px[(size_t)y * (size_t)render.frame.w + (size_t)render.frame.w / 2u];
+            if (pixel != 0xffa02010u) (void)fprintf(stderr, "face band gap at %dx%d y=%d: %08x\n", render.frame.w, render.frame.h, y, pixel);
+            assert(pixel == 0xffa02010u);
+        }
+    }
+    /* Two conspicuous irises disappear completely at lid closure. */
+    for (int y = 615; y < 655; ++y) for (int x = 370; x < 414; ++x) {
+        sr_px(&pack.emotions[0].canvas, x, y, 0x00ff00u);
+        sr_px(&pack.emotions[0].canvas, 1024 - x, y, 0x00ff00u);
+    }
+    assert(kva_render_context_resize(&render, 640, 600));
+    state.motion_mode = KVA_MOTION_REDUCED;
+    for (unsigned int closed = 0u; closed < 2u; ++closed) {
+        state.blink_amount = (float)closed;
+        assert(kva_render_portrait(&render, &pack, &state));
+        size_t iris_pixels = 0u;
+        for (int y = 0; y < render.frame.h; ++y) for (int x = 0; x < render.frame.w; ++x) {
+            const uint32_t pixel = render.frame.px[(size_t)y * (size_t)render.frame.w + (size_t)x];
+            if (((pixel >> 8) & 255u) > 180u && ((pixel >> 16) & 255u) < 50u) ++iris_pixels;
+        }
+        if (closed && iris_pixels != 0u) (void)fprintf(stderr, "closed lid left %zu iris pixels\n", iris_pixels);
+        assert(closed ? iris_pixels == 0u : iris_pixels > 100u);
+    }
+    kva_render_context_clear(&render);
+    kva_art_pack_clear(&pack);
+}
+
 static void render_check(kva_chat *chat, const char *argv0, const char *output)
 {
     kva_art_pack pack = {0};
@@ -236,6 +279,7 @@ static void render_check(kva_chat *chat, const char *argv0, const char *output)
     char root[KVA_PATH_CAPACITY], error[KVA_STATUS_CAPACITY];
     uint64_t started;
     unsigned int frame;
+    face_coverage_check();
     assert(kva_text_init());
     assert(kva_art_find_root(NULL, argv0, root, sizeof root));
     assert(kva_art_pack_load(&pack, root, error, sizeof error));
@@ -245,7 +289,7 @@ static void render_check(kva_chat *chat, const char *argv0, const char *output)
         kva_state_init(&still, 42u, KVA_MOTION_NONE);
         assert(kva_render_context_resize(&cached, 640, 480));
         for (unsigned int mood = 0u; mood < KVA_EMOTION_COUNT; ++mood) {
-            still.emotion = still.previous_emotion = (kva_emotion)mood;
+            still.emotion = still.previous_emotion = still.pose_emotion = (kva_emotion)mood;
             for (unsigned int mouth = 0u; mouth < KVA_VISEME_COUNT; ++mouth) {
                 still.viseme = still.previous_viseme = (kva_viseme)mouth;
                 still.mouth_amount = 1.0f;
@@ -253,10 +297,27 @@ static void render_check(kva_chat *chat, const char *argv0, const char *output)
             }
         }
         const uint64_t builds = cached.sprite_builds;
+        const uint64_t face_builds = cached.face_builds;
         for (unsigned int frame_index = 0u; frame_index < 10u; ++frame_index)
             assert(kva_render_portrait(&cached, &pack, &still));
         assert(cached.sprite_builds == builds && builds == 15u);
+        assert(cached.face_builds == face_builds);
         assert(cached.sprite_bytes <= 16u * 1024u * 1024u);
+        /* A viseme must never paint over the emotion's eyes or brows. */
+        uint32_t *eyes = malloc(200u * 640u * sizeof *eyes);
+        assert(eyes != NULL);
+        (void)memcpy(eyes, cached.frame.px + 200u * 640u, 200u * 640u * sizeof *eyes);
+        still.mouth_amount = 0.0f;
+        assert(kva_render_portrait(&cached, &pack, &still));
+        /* At 640px width the mouth's first row is y=360. */
+        assert(memcmp(eyes, cached.frame.px + 200u * 640u, 145u * 640u * sizeof *eyes) == 0);
+        free(eyes);
+        /* A blink invalidates only the eye band; head placement and the
+         * phonetic mouth remain independent of that cached geometry. */
+        still.motion_mode = KVA_MOTION_REDUCED;
+        still.blink_amount = 0.5f;
+        assert(kva_render_portrait(&cached, &pack, &still));
+        assert(cached.face_builds == face_builds + 1u);
         assert(kva_render_context_resize(&cached, 216, 238));
         assert(cached.sprite_bytes == 0u);
         assert(kva_render_portrait(&cached, &pack, &still));

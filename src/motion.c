@@ -73,6 +73,7 @@ void kva_state_init(kva_state *state, uint64_t seed,
     state->random_state = seed != 0u ? seed : UINT64_C(0x4b696c6978466972);
     state->emotion = KVA_EMOTION_NEUTRAL;
     state->previous_emotion = KVA_EMOTION_NEUTRAL;
+    state->pose_emotion = KVA_EMOTION_NEUTRAL;
     state->emotion_mix = 1.0f;
     state->viseme = KVA_VISEME_REST;
     state->previous_viseme = KVA_VISEME_REST;
@@ -93,9 +94,14 @@ void kva_state_set_emotion(kva_state *state, kva_emotion emotion)
     if (state == NULL || (unsigned int)emotion >= KVA_EMOTION_COUNT ||
         state->emotion == emotion)
         return;
-    state->previous_emotion = state->emotion;
     state->emotion = emotion;
-    state->emotion_mix = 0.0f;
+    /* Finish the current morph before taking the newest target. A rapid
+     * stream of labels must not jump back to a half-finished source pose. */
+    if (state->emotion_mix >= 1.0f) {
+        state->previous_emotion = state->pose_emotion;
+        state->pose_emotion = emotion;
+        state->emotion_mix = 0.0f;
+    }
 }
 
 void kva_state_set_speaking(kva_state *state, bool speaking)
@@ -116,6 +122,7 @@ void kva_state_set_motion_mode(kva_state *state, kva_motion_mode mode)
     if (state == NULL) return;
     state->motion_mode = mode;
     if (mode != KVA_MOTION_FULL) {
+        state->gaze = 0.0f;
         state->ear_pose = KVA_EARS_RELAXED;
         state->forelock_pose = KVA_FORELOCK_MEDIUM;
         state->previous_ear_pose = state->ear_pose;
@@ -158,9 +165,10 @@ static void update_blink(kva_state *state)
                 random_range(state, 150u, 310u);
         } else {
             const float phase = (float)elapsed / (float)duration;
-            state->blink_amount = phase < 0.33f
+            const float closure = phase < 0.33f
                 ? phase / 0.33f
                 : (1.0f - phase) / 0.67f;
+            state->blink_amount = closure * closure * (3.0f - 2.0f * closure);
         }
     }
 }
@@ -212,7 +220,12 @@ void kva_state_step(kva_state *state)
     time = (float)state->tick / (float)KVA_SIMULATION_HZ;
     ++state->tick;
     if (state->emotion_mix < 1.0f)
-        state->emotion_mix = clamp01(state->emotion_mix + 1.0f / 21.0f);
+        state->emotion_mix = clamp01(state->emotion_mix + 1.0f / 24.0f);
+    else if (state->pose_emotion != state->emotion) {
+        state->previous_emotion = state->pose_emotion;
+        state->pose_emotion = state->emotion;
+        state->emotion_mix = 0.0f;
+    }
     state->viseme_mix = clamp01(state->viseme_mix + 1.0f / 3.0f);
     state->ear_mix = clamp01(state->ear_mix + 1.0f / 10.0f);
     state->forelock_mix = clamp01(state->forelock_mix + 1.0f / 10.0f);
@@ -224,6 +237,9 @@ void kva_state_step(kva_state *state)
     if (state->motion_mode != KVA_MOTION_NONE) update_blink(state);
     if (state->motion_mode == KVA_MOTION_FULL) {
         update_gaze(state);
+        state->gaze = smooth_toward(state->gaze,
+            state->eye_pose == KVA_EYE_GAZE_LEFT ? -1.0f :
+            state->eye_pose == KVA_EYE_GAZE_RIGHT ? 1.0f : 0.0f, 0.28f);
         update_ears(state);
         const float flicker = sinf(time * 2.3f) + 0.25f * sinf(time * 4.1f);
         const kva_forelock_pose pose = flicker > 0.62f ? KVA_FORELOCK_HIGH :
@@ -260,9 +276,9 @@ void kva_state_step(kva_state *state)
     if (state->motion_mode == KVA_MOTION_NONE) emotion_energy = 0.32f;
     if (state->speaking && state->motion_mode == KVA_MOTION_FULL)
         emotion_energy += 0.08f + state->speech_beat * 0.14f;
-    state->flame_energy = clamp01(emotion_energy +
+    state->flame_energy = smooth_toward(state->flame_energy, clamp01(emotion_energy +
         (state->motion_mode == KVA_MOTION_FULL ? 0.08f * sinf(time * 5.3f)
-                                                : 0.0f));
+                                                : 0.0f)), 0.12f);
 }
 
 bool kva_utf8_append(char *text, size_t capacity, size_t *length,

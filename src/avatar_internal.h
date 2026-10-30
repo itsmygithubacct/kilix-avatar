@@ -23,9 +23,6 @@ typedef struct kva_art_image {
 typedef struct kva_art_pack {
     kva_art_image emotions[KVA_EMOTION_COUNT];
     kva_art_image visemes[KVA_VISEME_COUNT];
-    kva_art_image eyes[KVA_EYE_COUNT];
-    kva_art_image ears[KVA_EAR_COUNT];
-    kva_art_image forelocks[KVA_FORELOCK_COUNT];
     char root[KVA_PATH_CAPACITY];
     size_t decoded_bytes;
     bool loaded;
@@ -85,11 +82,17 @@ typedef struct kva_render_context {
         sr_canvas canvas;
         int x;
         int y;
-    } sprites[30];
+    } sprites[KVA_EMOTION_COUNT + KVA_VISEME_COUNT];
     const kva_art_pack *sprite_pack;
     int sprite_size;
     size_t sprite_bytes;
     uint64_t sprite_builds;
+    /* Independent upper-head, eye and muzzle bands: a blink rebuilds only
+     * the eye band. Whole-head breathing and speech reuse these surfaces. */
+    sr_canvas face_bands[3];
+    uint32_t face_keys[3][12];
+    bool face_valid[3];
+    uint64_t face_builds;
 } kva_render_context;
 
 typedef struct kva_app_config {

@@ -21,7 +21,7 @@ extern "C" {
 #define KVA_EAR_COUNT 5u
 #define KVA_FORELOCK_COUNT 5u
 #define KVA_TEXT_CAPACITY 4096u
-#define KVA_ANIMATION_VERSION 1
+#define KVA_ANIMATION_VERSION 2
 #define KVA_SPEECH_CUES 4096u
 
 typedef enum kva_emotion {
@@ -105,6 +105,7 @@ typedef struct kva_state {
     uint64_t next_viseme_tick;
     kva_emotion emotion;
     kva_emotion previous_emotion;
+    kva_emotion pose_emotion;
     kva_viseme viseme;
     kva_viseme previous_viseme;
     kva_eye_pose eye_pose;
@@ -115,6 +116,7 @@ typedef struct kva_state {
     kva_motion_mode motion_mode;
     float emotion_mix;
     float blink_amount;
+    float gaze;
     float mouth_amount;
     float viseme_mix;
     float ear_mix;

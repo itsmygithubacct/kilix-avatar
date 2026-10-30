@@ -53,7 +53,7 @@ DEPS := $(APP_OBJECTS:.o=.d) $(PROVIDER_OBJECTS:.o=.d) $(TEST_OBJECT:.o=.d) $(BU
 .PHONY: all art-check art-normalize check-dependencies clean install sanitize test uninstall verify-dependencies
 .PHONY: animation-preview
 
-SESSION_FILES := $(BUILD_DIR)/session/kilix_avatar_codex.py $(BUILD_DIR)/session/kilix_avatar_microphone.py $(BUILD_DIR)/session/kilix_avatar_session.py $(BUILD_DIR)/session/kilix_avatar_voice.py $(BUILD_DIR)/session/kilix_avatar_models.py
+SESSION_FILES := $(BUILD_DIR)/session/kilix_avatar_codex.py $(BUILD_DIR)/session/kilix_avatar_microphone.py $(BUILD_DIR)/session/kilix_avatar_session.py $(BUILD_DIR)/session/kilix_avatar_voice.py $(BUILD_DIR)/session/kilix_avatar_models.py $(BUILD_DIR)/session/kilix_avatar_bonsai.py
 INSTALL_ART_REL := $(patsubst assets/art/runtime/%,%,$(shell find assets/art/runtime/kilix -type f -name '*.png' | sort))
 INSTALL_ART_TARGETS = $(addprefix $(DESTDIR)$(PREFIX)/share/kilix-avatar/art/runtime/,$(INSTALL_ART_REL))
 
@@ -157,6 +157,7 @@ test: check-dependencies art-check $(APP) $(TEST) $(CHAT_TEST) $(SESSION_FILES)
 	PYTHONDONTWRITEBYTECODE=1 $(PYTHON) tests/test_microphone.py
 	PYTHONDONTWRITEBYTECODE=1 $(PYTHON) tests/test_voice.py
 	PYTHONDONTWRITEBYTECODE=1 $(PYTHON) tests/test_models.py
+	PYTHONDONTWRITEBYTECODE=1 $(PYTHON) tests/test_bonsai.py
 	PYTHONDONTWRITEBYTECODE=1 $(PYTHON) tests/test_codex.py
 	PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest discover -s tests -p test_live_chat.py
 	TMPDIR=$(abspath $(BUILD_DIR))/test-tmp PYTHONDONTWRITEBYTECODE=1 KVA_INSTALL_BUILD_DIR=$(abspath $(BUILD_DIR)) KVA_INSTALL_SOURCE_HOME=$(SOURCE_HOME) $(PYTHON) tests/test_install.py
@@ -173,7 +174,7 @@ install: all
 		$(DESTDIR)$(PREFIX)/share/kilix-avatar/art/runtime \
 		$(DESTDIR)$(PREFIX)/share/kilix-avatar/licenses
 	$(INSTALL) -m 0755 $(APP) $(DESTDIR)$(PREFIX)/bin/kilix-avatar
-	$(INSTALL) -m 0644 session/kilix_avatar_codex.py session/kilix_avatar_session.py session/kilix_avatar_voice.py session/kilix_avatar_models.py session/kilix_avatar_microphone.py $(DESTDIR)$(PREFIX)/lib/kilix-avatar/
+	$(INSTALL) -m 0644 $(wildcard session/kilix_avatar_*.py) $(DESTDIR)$(PREFIX)/lib/kilix-avatar/
 	cp -R assets/art/runtime/kilix \
 		$(DESTDIR)$(PREFIX)/share/kilix-avatar/art/runtime/
 	chmod -R u=rwX,go=rX \
@@ -197,6 +198,7 @@ uninstall:
 		"$(DESTDIR)$(PREFIX)/lib/kilix-avatar/kilix_avatar_session.py" \
 		"$(DESTDIR)$(PREFIX)/lib/kilix-avatar/kilix_avatar_voice.py" \
 		"$(DESTDIR)$(PREFIX)/lib/kilix-avatar/kilix_avatar_models.py" \
+		"$(DESTDIR)$(PREFIX)/lib/kilix-avatar/kilix_avatar_bonsai.py" \
 		"$(DESTDIR)$(PREFIX)/lib/kilix-avatar/kilix_avatar_microphone.py" \
 		"$(DESTDIR)$(PREFIX)/share/kilix-avatar/README.md" \
 		"$(DESTDIR)$(PREFIX)/share/kilix-avatar/CHANGELOG.md" \

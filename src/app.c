@@ -257,6 +257,7 @@ int kva_headless_run(const kva_app_config *config, const char *argv0)
     kva_state_init(&state, config->seed, config->motion_mode);
     state.emotion = config->emotion;
     state.previous_emotion = config->emotion;
+    state.pose_emotion = config->emotion;
     state.emotion_mix = 1.0f;
     kva_state_set_speaking(&state, config->initial_speaking);
     (void)kva_speech_plan_build(&plan, config->initial_text, config->rate);

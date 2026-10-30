@@ -233,13 +233,29 @@ the estimate; the status line identifies estimated mouth timing. Standalone
 speech uses its existing, coarser service-status observation. No model or audio
 device is opened to calculate animation.
 
-Mouth shapes, emotions, ears and forelock poses crossfade through the shared
-`soft-raster` compositor. Syllable emphasis adds subtle head and flame movement;
-reduced-motion and mouth-only modes suppress those gestures. A lazy cache holds
-display-sized, feathered artwork plates, reusing them as the head moves. It is
-capped at 16 MiB per render context and clears on resize. Large displays or
-allocation pressure use the original artwork directly. There is no full-frame
-atlas of every possible expression combination.
+The default renderer moves corresponding brows, lids and irises together before
+blending expression textures through the shared `soft-raster` mesh compositor.
+Blinks occlude the existing eyes with lids; gaze moves their irises. Expression
+changes use a brief blink to hide the iris-texture handover. It never paints another
+translucent eye or ear over the face. Mouth masks stay below the eyes. Rapid mood
+changes finish the active transition before moving to the newest requested mood.
+Syllable emphasis adds subtle head and flame movement; reduced-motion and
+mouth-only modes suppress those gestures.
+
+The forehead, eye region and muzzle cache independently, so a blink rebuilds
+only the eye region and breathing reuses the surfaces. Artwork and derived
+surfaces share a 16 MiB cache limit per render context, invalidated on resize.
+Allocation pressure falls back to direct mesh rendering. The renderer decodes
+only the fifteen emotion/mouth plates (60 MiB), rather than the former thirty
+plates (120 MiB). There is no atlas of every possible expression combination.
+
+For installed Bonsai 8B, run `kilix-avatar --chat --model bonsai-8b`. Avatar uses
+the existing `bonsai-cpu` model resolver and server owner from Kilix Bonsai,
+retains one CPU server for the conversation, and stops its child on exit.
+Weights remain in the shared store; nothing is downloaded by this adapter.
+`KILIX_BONSAI_CPU_HOME` can name the absolute `bonsai-cpu` directory when it is
+outside the standard Kilix installation. Explicit `--ollama` or
+`--managed-ollama` still selects that backend.
 
 ## Deterministic rendering and tests
 

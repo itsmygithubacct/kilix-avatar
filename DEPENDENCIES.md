@@ -6,7 +6,7 @@ components into its selected build directory. It does not modify those checkouts
 | Component | Tested source revision | Make override | Runtime/build role |
 | --- | --- | --- | --- |
 | `kitty-terminal-session` | `b6b4e1e4b6933d60bfc919a90d8e1f6f86b20e77` | `KITTY_TERMINAL_SESSION_DIR` | terminal lifecycle, input, resize and Kitty framebuffer presentation |
-| `soft-raster` | `84330500c10852e2bec72d97db28a46b57bacf10` | `SOFT_RASTER_DIR` | deterministic premultiplied CPU composition and UI primitives |
+| `soft-raster` | `65d9c874ab1eff1155aeb0e1036ccd9c9e16fd73` | `SOFT_RASTER_DIR` | deterministic premultiplied CPU composition, texture meshes and UI primitives |
 | `kilix-assets` in `kilix-game-sdk` | SDK `3fc7d8b624385aa070da0acd0720b063becfcc12` | `KILIX_ASSETS_DIR` | bounded PNG decode and asset safety |
 
 Release clones use the pinned `third_party` submodules. Run `git submodule update --init --recursive` before building. The fallback `SOURCE_HOME=../..` matches the GPU Terminal workspace layout.
@@ -42,6 +42,13 @@ fallback or pull path. Avatar also rejects a managed selector that returns a
 different model from its evaluated Qwen3 default. The selected default remains
 visible in Avatar's bounded 64-model picker even if it appears later in the
 managed inventory.
+
+Explicit Bonsai 8B sessions use `bonsai_cpu.models` and
+`bonsai_cpu.server.ChatServer` from Kilix Bonsai. The tested optional provider
+revision is `024c8dd2b07b815db7aef6a1e37de5b3165d6883`, including relocated-runtime
+library lookup. It resolves the existing shared model store and owns a resident
+CPU child on loopback. This is a runtime integration, not a linked submodule;
+`KILIX_BONSAI_CPU_HOME` selects an alternate absolute provider directory.
 
 Speech is a local protocol integration rather than a linked C dependency.
 The installed companion supplies `kilix-voiced` and its matching private

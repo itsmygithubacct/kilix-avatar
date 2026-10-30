@@ -4,20 +4,16 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "face_rig.h"
+
 enum {
     ART_SIZE = 1024,
     SPRITE_BYTES_LIMIT = 16 * 1024 * 1024,
-    MOUTH_FIRST = 8,
-    EYES_FIRST = 15,
-    EARS_FIRST = 20,
-    FORELOCK_FIRST = 25
+    MOUTH_FIRST = KVA_EMOTION_COUNT
 };
 
 typedef enum overlay_mask {
-    OVERLAY_MOUTH = 0,
-    OVERLAY_EYES,
-    OVERLAY_EARS,
-    OVERLAY_FORELOCK
+    OVERLAY_MOUTH = 0
 } overlay_mask;
 
 static float minimum_float(float left, float right)
@@ -37,20 +33,24 @@ static uint32_t mix_rgb(uint32_t first, uint32_t second, float amount)
     return sr_mix(first, second, clamp01(amount));
 }
 
+static uint32_t background_bottom(kva_emotion emotion)
+{
+    if (emotion == KVA_EMOTION_SADNESS || emotion == KVA_EMOTION_CONCERN) return 0x172039;
+    if (emotion == KVA_EMOTION_JOY || emotion == KVA_EMOTION_EXCITEMENT) return 0x35151d;
+    return 0x241322;
+}
+
 static void draw_background(sr_canvas *frame, const kva_state *state)
 {
     uint32_t y;
     uint32_t top = 0x0e101c;
-    uint32_t bottom = 0x241322;
+    const float phase = clamp01(state->emotion_mix);
+    const float mix = phase * phase * (3.0f - 2.0f * phase);
+    const uint32_t bottom = mix_rgb(background_bottom(state->previous_emotion),
+        background_bottom(state->pose_emotion), mix);
     uint32_t glow;
     float energy = state->flame_energy;
 
-    if (state->emotion == KVA_EMOTION_SADNESS ||
-        state->emotion == KVA_EMOTION_CONCERN)
-        bottom = 0x172039;
-    else if (state->emotion == KVA_EMOTION_JOY ||
-             state->emotion == KVA_EMOTION_EXCITEMENT)
-        bottom = 0x35151d;
     for (y = 0u; y < (uint32_t)frame->h; ++y) {
         const float amount = (float)y / (float)(frame->h > 1 ? frame->h - 1 : 1);
         const uint32_t color = mix_rgb(top, bottom, amount);
@@ -72,15 +72,8 @@ static void draw_background(sr_canvas *frame, const kva_state *state)
 static void mask_bounds(overlay_mask mask, int *x0, int *y0,
                         int *x1, int *y1)
 {
-    if (mask == OVERLAY_MOUTH) {
-        *x0 = 252; *y0 = 560; *x1 = 772; *y1 = 900;
-    } else if (mask == OVERLAY_EYES) {
-        *x0 = 135; *y0 = 385; *x1 = 889; *y1 = 710;
-    } else if (mask == OVERLAY_EARS) {
-        *x0 = 28; *y0 = 36; *x1 = 996; *y1 = 530;
-    } else {
-        *x0 = 270; *y0 = 5; *x1 = 754; *y1 = 535;
-    }
+    (void)mask;
+    *x0 = 330; *y0 = 704; *x1 = 694; *y1 = 875;
 }
 
 static float ellipse_feather(float x, float y, float center_x,
@@ -98,22 +91,8 @@ static float ellipse_feather(float x, float y, float center_x,
 
 static float overlay_coverage(overlay_mask mask, float x, float y)
 {
-    if (mask == OVERLAY_MOUTH)
-        return ellipse_feather(x, y, 512.0f, 725.0f,
-                               255.0f, 166.0f, 0.73f);
-    if (mask == OVERLAY_EYES)
-        return ellipse_feather(x, y, 512.0f, 548.0f,
-                               370.0f, 154.0f, 0.77f);
-    if (mask == OVERLAY_FORELOCK)
-        return ellipse_feather(x, y, 512.0f, 252.0f,
-                               228.0f, 278.0f, 0.72f);
-    {
-        const float left = ellipse_feather(x, y, 218.0f, 272.0f,
-                                           198.0f, 280.0f, 0.72f);
-        const float right = ellipse_feather(x, y, 806.0f, 272.0f,
-                                            198.0f, 280.0f, 0.72f);
-        return left > right ? left : right;
-    }
+    (void)mask;
+    return ellipse_feather(x, y, 512.0f, 786.0f, 180.0f, 84.0f, 0.78f);
 }
 
 static void blend_premultiplied(uint32_t *destination, uint32_t source,
@@ -202,7 +181,12 @@ static void blit_overlay(sr_canvas *frame, const sr_canvas *source,
 
 static void clear_sprites(kva_render_context *render)
 {
-    for (size_t i = 0u; i < 30u; ++i) sr_canvas_free(&render->sprites[i].canvas);
+    for (size_t i = 0u; i < KVA_EMOTION_COUNT + KVA_VISEME_COUNT; ++i)
+        sr_canvas_free(&render->sprites[i].canvas);
+    for (size_t i = 0u; i < 3u; ++i) {
+        sr_canvas_free(&render->face_bands[i]);
+        render->face_valid[i] = false;
+    }
     render->sprite_pack = NULL;
     render->sprite_size = 0;
     render->sprite_bytes = 0u;
@@ -211,11 +195,8 @@ static void clear_sprites(kva_render_context *render)
 static const sr_canvas *plate(const kva_art_pack *pack, unsigned int slot, int *mask)
 {
     if (slot < MOUTH_FIRST) { *mask = -1; return &pack->emotions[slot].canvas; }
-    if (slot < EYES_FIRST) { *mask = OVERLAY_MOUTH; return &pack->visemes[slot - MOUTH_FIRST].canvas; }
-    if (slot < EARS_FIRST) { *mask = OVERLAY_EYES; return &pack->eyes[slot - EYES_FIRST].canvas; }
-    if (slot < FORELOCK_FIRST) { *mask = OVERLAY_EARS; return &pack->ears[slot - EARS_FIRST].canvas; }
-    *mask = OVERLAY_FORELOCK;
-    return &pack->forelocks[slot - FORELOCK_FIRST].canvas;
+    *mask = OVERLAY_MOUTH;
+    return &pack->visemes[slot - MOUTH_FIRST].canvas;
 }
 
 static bool prepare_sprite(kva_render_context *render, const kva_art_pack *pack,
@@ -284,6 +265,211 @@ static void draw_layer(kva_render_context *render, const kva_art_pack *pack,
         const sr_canvas *b = plate(pack, second, &mask);
         if (mask < 0) sr_blit_scaled_mix(&render->frame, a, b, x, y, size, size, mix, opacity);
         else blit_overlay(&render->frame, a, b, mix, x, y, size, (overlay_mask)mask, opacity);
+    }
+}
+
+static float ease(float value)
+{
+    value = clamp01(value);
+    return value * value * (3.0f - 2.0f * value);
+}
+
+static float lerp(float a, float b, float amount)
+{
+    return a + (b - a) * amount;
+}
+
+static float ear_angle(kva_ear_pose pose, bool right)
+{
+    if (pose == KVA_EARS_BACK) return right ? 0.065f : -0.065f;
+    if (pose == KVA_EARS_PERKED) return right ? -0.035f : 0.035f;
+    if (pose == KVA_EAR_COCK_LEFT && !right) return -0.06f;
+    if (pose == KVA_EAR_COCK_RIGHT && right) return 0.06f;
+    return 0.0f;
+}
+
+static float forelock_height(kva_forelock_pose pose)
+{
+    return pose == KVA_FORELOCK_HIGH ? -10.0f :
+           pose == KVA_FORELOCK_LOW ? 8.0f : 0.0f;
+}
+
+static void draw_lids(sr_canvas *target, const sr_canvas *art,
+                       const sr_mesh_vertex *vertices, float blink,
+                       float scale, float origin_x)
+{
+    if (blink <= 0.0f) return;
+    for (unsigned int side = 0u; side < 2u; ++side) {
+        float xs[7], upper[7], lower[7];
+        const unsigned int start = side == 0u ? 3u : 11u;
+        for (unsigned int i = 0u; i < 5u; ++i) {
+            const unsigned int col = start + i;
+            xs[i + 1u] = vertices[6u * FACE_COLS + col].x;
+            upper[i + 1u] = vertices[6u * FACE_COLS + col].y - 2.0f * scale;
+            lower[i + 1u] = vertices[8u * FACE_COLS + col].y + 3.0f * scale;
+        }
+        xs[0] = xs[1] - (side == 0u ? 18.0f : 24.0f) * scale;
+        xs[6] = xs[5] + (side == 0u ? 24.0f : 18.0f) * scale;
+        upper[0] = lower[0] = side == 0u ? upper[1] : lower[1];
+        upper[6] = lower[6] = side == 0u ? lower[5] : upper[5];
+        for (unsigned int segment = 0u; segment < 6u; ++segment) {
+            const float x0 = xs[segment], x1 = xs[segment + 1u];
+            if (x1 <= x0) continue;
+            const int left = (int)floorf(x0), right = (int)ceilf(x1);
+            for (int x = left; x < right; ++x) {
+                if (x < 0 || x >= target->w || (float)x + 0.5f < x0 || (float)x + 0.5f >= x1) continue;
+                const float t = clamp01(((float)x + 0.5f - x0) / (x1 - x0));
+                const float top = lerp(upper[segment], upper[segment + 1u], t);
+                const float bottom = lerp(lower[segment], lower[segment + 1u], t);
+                const float closed = lerp(top, bottom, 0.62f);
+                const float lid_top = lerp(top, closed, blink);
+                const float lid_bottom = lerp(bottom, closed, blink);
+                /* Orange lid and cream lower rim sampled from the same face.
+                 * These occlude the aperture; the iris is never scaled into
+                 * the brow or nose, nor faded over a second iris. */
+                const int ax = (int)fmaxf(0.0f, fminf((float)art->w - 1.0f,
+                    ((float)x - origin_x) / (scale * ART_SIZE) * (float)art->w));
+                const uint32_t skin = art->px[(size_t)(420 * art->h / ART_SIZE) * (size_t)art->w + (size_t)ax];
+                const uint32_t cheek = art->px[(size_t)(704 * art->h / ART_SIZE) * (size_t)art->w + (size_t)ax];
+                const int first_y = (int)floorf(top - scale);
+                const int last_y = (int)ceilf(bottom + scale);
+                for (int y = first_y; y < last_y; ++y) {
+                    if (y < 0 || y >= target->h) continue;
+                    const float center_y = (float)y + 0.5f;
+                    float coverage = 0.0f;
+                    uint32_t color = skin;
+                    if (center_y <= closed) coverage = clamp01(lid_top - center_y + 0.5f);
+                    else { coverage = clamp01(center_y - lid_bottom + 0.5f); color = cheek; }
+                    coverage *= clamp01(center_y - top + 0.5f) * clamp01(bottom - center_y + 0.5f);
+                    if (coverage > 0.0f) blend_premultiplied(
+                        &target->px[(size_t)y * (size_t)target->w + (size_t)x], color, coverage);
+                }
+            }
+            const float top0 = lerp(upper[segment], lower[segment], 0.62f * blink);
+            const float top1 = lerp(upper[segment + 1u], lower[segment + 1u], 0.62f * blink);
+            sr_line(target, x0, top0, x1, top1, 7.0f * scale,
+                0x1b0d08, clamp01(blink * 4.0f), 0, 0);
+        }
+    }
+}
+
+static void draw_face(kva_render_context *render, const kva_art_pack *pack,
+                       const kva_state *state, int x, int y, int size)
+{
+    sr_mesh_vertex vertices[FACE_POINTS];
+    uint16_t indices[(FACE_ROWS - 1) * (FACE_COLS - 1) * 6];
+    const unsigned int first = (unsigned int)(state->emotion_mix >= 1.0f ?
+        state->pose_emotion : state->previous_emotion);
+    const unsigned int second = (unsigned int)state->pose_emotion;
+    const float mix = ease(state->emotion_mix);
+    const float phase = clamp01(state->emotion_mix);
+    const float change_blink = first == second || phase >= 1.0f ? 0.0f :
+        phase < 0.4f ? ease((phase - 0.1f) / 0.3f) :
+        phase <= 0.6f ? 1.0f : 1.0f - ease((phase - 0.6f) / 0.3f);
+    const float blink = state->motion_mode == KVA_MOTION_NONE ? 0.0f :
+        fmaxf(clamp01(state->blink_amount), change_blink);
+    const float gaze = roundf(state->gaze * 64.0f) / 64.0f;
+    const float scale = (float)render->sprite_size / (float)ART_SIZE;
+    float first_points[FACE_POINTS][2], second_points[FACE_POINTS][2];
+    face_shape(first, first_points);
+    face_shape(second, second_points);
+    const sr_canvas *a = &pack->emotions[first].canvas;
+    const sr_canvas *b = &pack->emotions[second].canvas;
+    if (prepare_sprite(render, pack, first, render->sprite_size)) a = &render->sprites[first].canvas;
+    if (prepare_sprite(render, pack, second, render->sprite_size)) b = &render->sprites[second].canvas;
+    for (unsigned int row = 0u; row < FACE_ROWS; ++row) {
+        for (unsigned int col = 0u; col < FACE_COLS; ++col) {
+            const unsigned int i = row * FACE_COLS + col;
+            const float *p = first_points[i], *q = second_points[i];
+            float px = lerp(p[0], q[0], mix), py = lerp(p[1], q[1], mix);
+            if (row == 7u && ((col >= 4u && col <= 7u) || (col >= 11u && col <= 14u)))
+                px += gaze * 9.0f * (1.0f - blink);
+            if (state->motion_mode == KVA_MOTION_FULL && py < 400.0f) {
+                const float height = clamp01((400.0f - py) / 336.0f);
+                if (px < 300.0f || px > 724.0f) {
+                    const bool right = px > 512.0f;
+                    const float angle = lerp(ear_angle(state->previous_ear_pose, right),
+                        ear_angle(state->ear_pose, right), ease(state->ear_mix)) * height;
+                    const float pivot = right ? 794.0f : 230.0f;
+                    px -= (py - 400.0f) * angle;
+                    py += (px - pivot) * angle;
+                } else {
+                    const float center = clamp01(1.0f - fabsf(px - 512.0f) / 220.0f);
+                    py += lerp(forelock_height(state->previous_forelock_pose),
+                        forelock_height(state->forelock_pose), ease(state->forelock_mix)) * height * center;
+                }
+            }
+            vertices[i] = (sr_mesh_vertex){px * scale, py * scale,
+                p[0] / ART_SIZE, p[1] / ART_SIZE, q[0] / ART_SIZE, q[1] / ART_SIZE};
+        }
+    }
+    static const unsigned int band_rows[] = {0u, 3u, 9u, FACE_ROWS - 1u};
+    static const int band_y[] = {0, 400, 710, ART_SIZE};
+    for (unsigned int band = 0u; band < 3u; ++band) {
+        /* Split at pixel centers, using the mesh's top-left ownership rule.
+         * Flooring an edge above a half pixel would omit a whole scanline. */
+        const int top = (band_y[band] * render->sprite_size + ART_SIZE / 2 - 1) / ART_SIZE;
+        const int bottom = (band_y[band + 1u] * render->sprite_size + ART_SIZE / 2 - 1) / ART_SIZE;
+        sr_canvas *cached = &render->face_bands[band];
+        const size_t bytes = (size_t)render->sprite_size * (size_t)(bottom - top) * 4u;
+        if (cached->px == NULL && bytes <= SPRITE_BYTES_LIMIT - render->sprite_bytes &&
+            sr_canvas_init(cached, render->sprite_size, bottom - top)) render->sprite_bytes += bytes;
+        uint32_t key[12] = {first, second, 0u};
+        (void)memcpy(&key[2], &mix, sizeof mix);
+        if (band == 0u && state->motion_mode == KVA_MOTION_FULL) {
+            key[3] = 1u;
+            key[4] = (uint32_t)state->previous_ear_pose;
+            key[5] = (uint32_t)state->ear_pose;
+            (void)memcpy(&key[6], &state->ear_mix, sizeof state->ear_mix);
+            key[7] = (uint32_t)state->previous_forelock_pose;
+            key[8] = (uint32_t)state->forelock_pose;
+            (void)memcpy(&key[9], &state->forelock_mix, sizeof state->forelock_mix);
+        }
+        if (band == 1u) {
+            (void)memcpy(&key[3], &blink, sizeof blink);
+            (void)memcpy(&key[4], &gaze, sizeof gaze);
+        }
+        if (cached->px == NULL || !render->face_valid[band] ||
+            memcmp(key, render->face_keys[band], sizeof key) != 0) {
+            size_t count = 0u;
+            for (unsigned int row = band_rows[band]; row < band_rows[band + 1u]; ++row) {
+                for (unsigned int col = 0u; col + 1u < FACE_COLS; ++col) {
+                    const uint16_t tl = (uint16_t)(row * FACE_COLS + col);
+                    const uint16_t tr = (uint16_t)(tl + 1u);
+                    const uint16_t bl = (uint16_t)(tl + FACE_COLS);
+                    const uint16_t br = (uint16_t)(bl + 1u);
+                    indices[count++] = tl; indices[count++] = tr; indices[count++] = br;
+                    indices[count++] = tl; indices[count++] = br; indices[count++] = bl;
+                }
+            }
+            sr_mesh_vertex local[FACE_POINTS];
+            (void)memcpy(local, vertices, sizeof local);
+            sr_canvas *target = cached->px != NULL ? cached : &render->frame;
+            if (cached->px != NULL) (void)memset(cached->px, 0, bytes);
+            for (unsigned int i = 0u; i < FACE_POINTS; ++i) {
+                if (cached->px != NULL) local[i].y -= (float)top;
+                else {
+                    local[i].x = (float)x + local[i].x * (float)size / (float)render->sprite_size;
+                    local[i].y = (float)y + local[i].y * (float)size / (float)render->sprite_size;
+                }
+            }
+            /* Preserve one iris texture throughout the shape morph. Its
+             * handover is hidden at the closed point of a transition blink;
+             * slightly different highlights cannot become double pupils. */
+            const float texture_mix = band == 1u ? (mix < 0.5f ? 0.0f : 1.0f) : mix;
+            sr_blit_mesh_mix(target, a, b, local, FACE_POINTS, indices, count / 3u, texture_mix, 1.0f);
+            if (band == 1u) draw_lids(target, texture_mix < 0.5f ? a : b, local, blink,
+                cached->px != NULL ? scale : (float)size / ART_SIZE,
+                cached->px != NULL ? 0.0f : (float)x);
+            (void)memcpy(render->face_keys[band], key, sizeof key);
+            render->face_valid[band] = cached->px != NULL;
+            ++render->face_builds;
+        }
+        if (cached->px != NULL) {
+            const int dy0 = top * size / render->sprite_size;
+            const int dy1 = bottom * size / render->sprite_size;
+            sr_blit_scaled(&render->frame, cached, x, y + dy0, size, dy1 - dy0, 1.0f);
+        }
     }
 }
 
@@ -406,7 +592,8 @@ static bool render_scene(kva_render_context *render, const kva_art_pack *pack,
     sr_fill_circle(&render->frame, (float)(head_x + head_size / 2),
                    (float)(head_y + head_size / 2),
                    (float)head_size * 0.44f,
-                   emotion_glow(state->emotion),
+                   mix_rgb(emotion_glow(state->previous_emotion),
+                       emotion_glow(state->pose_emotion), ease(state->emotion_mix)),
                    0.055f + state->flame_energy * 0.035f);
     sr_fill_ellipse(&render->frame,
                     (float)(head_x + head_size / 2),
@@ -415,30 +602,7 @@ static bool render_scene(kva_render_context *render, const kva_art_pack *pack,
                     (float)head_size * 0.055f,
                     0x05060b, 0.42f);
 
-    draw_layer(render, pack, (unsigned int)state->previous_emotion,
-        (unsigned int)state->emotion, state->emotion_mix, 1.0f, head_x, head_y, head_size);
-
-    if (state->motion_mode == KVA_MOTION_FULL) {
-        const float ear_opacity = state->ear_pose == KVA_EARS_RELAXED ?
-            0.62f * (1.0f - state->ear_mix) : 0.62f;
-        draw_layer(render, pack, EARS_FIRST + (unsigned int)state->previous_ear_pose,
-            EARS_FIRST + (unsigned int)state->ear_pose, state->ear_mix,
-            ear_opacity, head_x, head_y, head_size);
-        draw_layer(render, pack, FORELOCK_FIRST + (unsigned int)state->previous_forelock_pose,
-            FORELOCK_FIRST + (unsigned int)state->forelock_pose, state->forelock_mix,
-            0.42f, head_x, head_y, head_size);
-    }
-    if (state->motion_mode != KVA_MOTION_NONE) {
-        if (state->blink_amount > 0.0f)
-            draw_layer(render, pack, EYES_FIRST + KVA_EYE_CLOSED,
-                EYES_FIRST + KVA_EYE_CLOSED, 1.0f, state->blink_amount,
-                head_x, head_y, head_size);
-        else if (state->eye_pose == KVA_EYE_GAZE_LEFT ||
-                 state->eye_pose == KVA_EYE_GAZE_RIGHT)
-            draw_layer(render, pack, EYES_FIRST + (unsigned int)state->eye_pose,
-                EYES_FIRST + (unsigned int)state->eye_pose, 1.0f, 0.72f,
-                head_x, head_y, head_size);
-    }
+    draw_face(render, pack, state, head_x, head_y, head_size);
     if (state->mouth_amount > 0.0f)
         draw_layer(render, pack, MOUTH_FIRST + (unsigned int)state->previous_viseme,
             MOUTH_FIRST + (unsigned int)state->viseme, state->viseme_mix,

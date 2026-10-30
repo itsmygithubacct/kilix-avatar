@@ -2,6 +2,14 @@
 
 ## Unreleased — 0.1.0
 
+- Make the default face animation morph corresponding features before texture
+  blending. Blink and gaze geometry preserve the emotional brows without
+  doubled eyes; ear/flame geometry replaces translucent head overlays.
+- Keep mouth masks below the eyes, handle interrupted expression changes
+  continuously, and cache three independent face regions within the 16 MiB cap.
+  Decode 60 MiB of artwork instead of 120 MiB.
+- Support explicit `--model bonsai-8b` using the installed Kilix Bonsai CPU
+  runtime, with owned-child cleanup and cancellable, bounded streaming.
 - Replace random chat mouth changes with bounded, phrase-specific estimated
   syllable cues, closed-mouth pauses, playback gating and smooth pose transitions.
 - Cache display-sized masked plates within 16 MiB and crossfade sprites through

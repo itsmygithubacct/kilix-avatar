@@ -50,6 +50,16 @@ def main() -> int:
         assert first.read_bytes().startswith(b"P6\n640 480\n255\n")
         assert digest(first) == digest(second)
         assert digest(first) != digest(other)
+        # The requested expression must already be present at time zero,
+        # without waiting for a transition from the initialized neutral pose.
+        crops = []
+        for mood in ("neutral", "joy"):
+            run(binary, "--emotion", mood, "--frame-at", "0", "--width", "640",
+                "--height", "480", "--headless-frame", str(first))
+            pixels = first.read_bytes().split(b"\n", 3)[3]
+            crops.append(b"".join(pixels[(y * 640 + 220) * 3:(y * 640 + 420) * 3]
+                                  for y in range(230, 310)))
+        assert crops[0] != crops[1]
         run(binary, "--chat", "--say", "A multiline\ndraft with café and 猫.",
             "--width", "640", "--height", "480", "--seed", "42",
             "--headless-frame", str(first))

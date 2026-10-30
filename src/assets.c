@@ -30,23 +30,6 @@ static const char *const viseme_files[KVA_VISEME_COUNT] = {
     "visemes/tongue-lth.png"
 };
 
-static const char *const eye_files[KVA_EYE_COUNT] = {
-    "eyes/open.png", "eyes/soft-half.png", "eyes/closed.png",
-    "eyes/gaze-left.png", "eyes/gaze-right.png"
-};
-
-static const char *const ear_files[KVA_EAR_COUNT] = {
-    "motion/ears-relaxed.png", "motion/ears-perked.png",
-    "motion/ears-back.png", "motion/ear-cock-left.png",
-    "motion/ear-cock-right.png"
-};
-
-static const char *const forelock_files[KVA_FORELOCK_COUNT] = {
-    "motion/forelock-low.png", "motion/forelock-medium.png",
-    "motion/forelock-high.png", "motion/forelock-left.png",
-    "motion/forelock-right.png"
-};
-
 static bool regular_file(const char *path)
 {
     struct stat information;
@@ -306,18 +289,11 @@ bool kva_art_pack_load(kva_art_pack *pack, const char *root,
     if (!load_family(pack->emotions, KVA_EMOTION_COUNT, emotion_files, root,
                      error, error_capacity) ||
         !load_family(pack->visemes, KVA_VISEME_COUNT, viseme_files, root,
-                     error, error_capacity) ||
-        !load_family(pack->eyes, KVA_EYE_COUNT, eye_files, root,
-                     error, error_capacity) ||
-        !load_family(pack->ears, KVA_EAR_COUNT, ear_files, root,
-                     error, error_capacity) ||
-        !load_family(pack->forelocks, KVA_FORELOCK_COUNT, forelock_files,
-                     root, error, error_capacity)) {
+                     error, error_capacity)) {
         kva_art_pack_clear(pack);
         return false;
     }
-    pack->decoded_bytes = (KVA_EMOTION_COUNT + KVA_VISEME_COUNT +
-        KVA_EYE_COUNT + KVA_EAR_COUNT + KVA_FORELOCK_COUNT) *
+    pack->decoded_bytes = (KVA_EMOTION_COUNT + KVA_VISEME_COUNT) *
         (size_t)KVA_ART_CANVAS * (size_t)KVA_ART_CANVAS * sizeof(uint32_t);
     pack->loaded = true;
     return true;
@@ -335,8 +311,5 @@ void kva_art_pack_clear(kva_art_pack *pack)
     if (pack == NULL) return;
     clear_family(pack->emotions, KVA_EMOTION_COUNT);
     clear_family(pack->visemes, KVA_VISEME_COUNT);
-    clear_family(pack->eyes, KVA_EYE_COUNT);
-    clear_family(pack->ears, KVA_EAR_COUNT);
-    clear_family(pack->forelocks, KVA_FORELOCK_COUNT);
     *pack = (kva_art_pack){0};
 }

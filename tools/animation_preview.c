@@ -140,6 +140,10 @@ int main(int argc, char **argv)
 #ifdef KVA_ANIMATION_VERSION
     (void)fprintf(stderr, "sprite_cache_bytes=%zu sprite_builds=%llu\n", render.sprite_bytes,
                    (unsigned long long)render.sprite_builds);
+#if KVA_ANIMATION_VERSION >= 2
+    (void)fprintf(stderr, "face_band_builds=%llu decoded_art_bytes=%zu\n",
+                   (unsigned long long)render.face_builds, pack.decoded_bytes);
+#endif
 #endif
     result = EXIT_SUCCESS;
 done:

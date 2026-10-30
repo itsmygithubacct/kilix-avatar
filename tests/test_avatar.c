@@ -27,6 +27,7 @@ static bool same_state(const kva_state *left, const kva_state *right)
            left->next_viseme_tick == right->next_viseme_tick &&
            left->emotion == right->emotion &&
            left->previous_emotion == right->previous_emotion &&
+           left->pose_emotion == right->pose_emotion &&
            left->viseme == right->viseme &&
            left->previous_viseme == right->previous_viseme &&
            left->eye_pose == right->eye_pose &&
@@ -37,6 +38,7 @@ static bool same_state(const kva_state *left, const kva_state *right)
            left->motion_mode == right->motion_mode &&
            left->emotion_mix == right->emotion_mix &&
            left->blink_amount == right->blink_amount &&
+           left->gaze == right->gaze &&
            left->mouth_amount == right->mouth_amount &&
            left->viseme_mix == right->viseme_mix &&
            left->ear_mix == right->ear_mix &&
@@ -133,6 +135,33 @@ static bool test_utf8(void)
     return true;
 }
 
+static bool test_expression_continuity(void)
+{
+    kva_state state;
+    kva_state_init(&state, 42u, KVA_MOTION_FULL);
+    kva_state_set_emotion(&state, KVA_EMOTION_JOY);
+    for (unsigned int i = 0u; i < 6u; ++i) kva_state_step(&state);
+    const float progress = state.emotion_mix;
+    kva_state_set_emotion(&state, KVA_EMOTION_SADNESS);
+    kva_state_set_emotion(&state, KVA_EMOTION_CONCERN);
+    CHECK(state.emotion_mix == progress);
+    CHECK(state.previous_emotion == KVA_EMOTION_NEUTRAL);
+    CHECK(state.pose_emotion == KVA_EMOTION_JOY);
+    for (unsigned int i = 0u; i < 60u; ++i) kva_state_step(&state);
+    CHECK(state.pose_emotion == KVA_EMOTION_CONCERN && state.emotion_mix == 1.0f);
+    state.eye_pose = KVA_EYE_GAZE_LEFT;
+    state.next_gaze_tick = state.tick + 100u;
+    kva_state_step(&state);
+    CHECK(state.gaze < 0.0f && state.gaze > -1.0f);
+    kva_state_set_speaking(&state, true);
+    const float previous = state.gaze;
+    kva_state_step(&state);
+    CHECK(state.gaze > previous && state.gaze < 0.0f);
+    kva_state_set_motion_mode(&state, KVA_MOTION_NONE);
+    CHECK(state.gaze == 0.0f && state.blink_amount == 0.0f);
+    return true;
+}
+
 static bool test_speech_timeline(void)
 {
     kva_speech_plan plan;
@@ -178,7 +207,7 @@ static bool test_speech_timeline(void)
 int main(void)
 {
     if (!test_emotions() || !test_determinism() || !test_motion_modes() ||
-        !test_utf8() || !test_speech_timeline())
+        !test_utf8() || !test_speech_timeline() || !test_expression_continuity())
         return EXIT_FAILURE;
     (void)puts("avatar state tests: PASS");
     return EXIT_SUCCESS;

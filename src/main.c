@@ -28,7 +28,7 @@ static void usage(FILE *stream)
         "  --stdin                 read the initial speech text from stdin\n"
         "  --emotion NAME          neutral, joy, excitement, concern, sadness,\n"
         "                          determination, surprise or thoughtful\n"
-        "  --provider ID           TTS model/provider ID (default: fitted Piper, else auto)\n"
+        "  --provider ID           TTS model/provider ID (default: system voice)\n"
         "  --voice NAME            provider voice token\n"
         "  --rate WPM              120, 150, 170, 200 or 240\n"
         "  --reduced-motion        disable bob, sparks and elastic motion\n"
