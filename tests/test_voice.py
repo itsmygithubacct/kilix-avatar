@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from pathlib import Path
+import os
 import sys
+import tempfile
 import threading
 import time
 import unittest
@@ -11,10 +13,36 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "session"))
 from kilix_avatar_voice import (SpeechFilter, SpeechScheduler, phrase_end,
-                                readable_phrase, select_default_provider)
+                                readable_phrase, select_default_provider, voice_installation)
 
 
 class SystemVoiceTests(unittest.TestCase):
+    def test_managed_runtime_is_found_without_local_bin_on_path(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            runtime = root / "kilix/data/voice/runtime"
+            for name in ("first", "second"):
+                generation = runtime / "generations" / name
+                (generation / "bin").mkdir(parents=True)
+                (generation / "bin/kilix-voiced").write_text("# daemon fixture\n")
+                package = generation / "lib/kilix-voice/voicelib"
+                package.mkdir(parents=True)
+                (package / "paths.py").write_text("# shared paths fixture\n")
+            current = runtime / "current"
+            current.symlink_to("generations/first", target_is_directory=True)
+            before = list(sys.path)
+            try:
+                with patch.dict(os.environ, {"GPU_TERMINAL_HOME": str(root), "PATH": "/usr/bin:/bin"}, clear=True), \
+                        patch("kilix_avatar_voice.shutil.which", return_value=None), \
+                        patch("kilix_avatar_voice.importlib.import_module", return_value=object()):
+                    daemon, _paths = voice_installation()
+                self.assertEqual(daemon, current / "bin/kilix-voiced")
+                current.unlink()
+                current.symlink_to("generations/second", target_is_directory=True)
+                self.assertEqual(daemon.resolve(), runtime / "generations/second/bin/kilix-voiced")
+            finally:
+                sys.path[:] = before
+
     def test_default_delegates_without_probing_or_changing_system_voice(self):
         with patch("kilix_avatar_voice.subprocess.run", side_effect=AssertionError("No probe")):
             self.assertEqual(select_default_provider(), "auto")

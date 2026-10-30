@@ -27,6 +27,10 @@ def voice_installation():
     if override and (not Path(override).is_absolute() or not Path(override).is_file()):
         raise VoiceError("KILIX_VOICED must name an existing absolute daemon executable")
     candidates = [Path(override)] if override else []
+    home = Path(os.environ.get("GPU_TERMINAL_HOME", Path.home() / ".local/gpu_terminal"))
+    storage = Path(os.environ.get("KILIX_STORAGE_HOME", home / "kilix"))
+    data = Path(os.environ.get("KILIX_DATA_HOME", storage / "data"))
+    candidates.append(data / "voice/runtime/current/bin/kilix-voiced")
     candidates += [here.parents[2] / "bin/kilix-voiced",
                    here.parents[2] / "kilix-voice/kilix-voiced",
                    here.parents[3] / "kilix-voice/kilix-voiced"]
@@ -39,11 +43,13 @@ def voice_installation():
     for candidate in candidates:
         if not candidate.is_absolute() or not candidate.is_file():
             continue
-        candidate = candidate.resolve()
-        for root in (candidate.parent, candidate.parent.parent / "lib/kilix-voice"):
+        executable = candidate.resolve()
+        for root in (executable.parent, executable.parent.parent / "lib/kilix-voice"):
             if (root / "voicelib/paths.py").is_file():
                 sys.path.insert(0, str(root))
                 paths = importlib.import_module("voicelib.paths")
+                # Keep the managed entrypoint so an idle daemon restarts from
+                # the current generation after a shared voice update.
                 return candidate, paths
         if override:
             break
