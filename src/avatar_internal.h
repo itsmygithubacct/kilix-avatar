@@ -106,6 +106,7 @@ typedef struct kva_app_config {
     const char *ollama;
     bool managed_ollama;
     const char *model;
+    const char *model_file;
     const char *conversation;
     int terminal_fd;
     int rate;

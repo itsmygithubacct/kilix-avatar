@@ -273,6 +273,24 @@ Weights remain in the shared store; nothing is downloaded by this adapter.
 outside the standard Kilix installation. Explicit `--ollama` or
 `--managed-ollama` still selects that backend.
 
+For Qwen3.5 0.8B no-loop 02, run
+`kilix-avatar --chat --model qwen-0.8b-no-loop-02 [--model-file PATH]`. Avatar
+starts one `kilix-llm serve` child on a free loopback port for the
+conversation, on CPU (`--gpu-layers 0`) and with thinking off, and stops it
+and the llama-server it starts on exit. Replies use kilix-llm's catalogue
+sampler. `--model-file` names an installed copy, such as the Kilix content
+asset; without it Avatar asks `kilix-llm path` for kilix-llm's own store. The
+file must exist and be exactly 833592416 bytes. Avatar never downloads it:
+install it with the Kilix model wizard or
+`kilix-llm pull --model-id qwen-0.8b-no-loop-02`. kilix-llm also needs its CPU
+runtime (`kilix-llm build`). Avatar finds kilix-llm through `KILIX_LLM` (an
+absolute executable), `KILIX_LLM_HOME` (a checkout containing its `kilix-llm`
+launcher), `PATH`, `$KILIX_LLM_PREFIX/bin/kilix-llm` (where kilix-95 also
+looks), then `~/.local/bin/kilix-llm`.
+`KILIX_AVATAR_LLM_GPU_LAYERS=N` opts in to offloading N layers through
+kilix-llm's Vulkan runtime (`kilix-llm build --backend vulkan`). Avatar's
+memory sizing assumes CPU.
+
 ## Deterministic rendering and tests
 
 A fixed seed and timestamp produce a reproducible offline frame without a

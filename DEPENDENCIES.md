@@ -50,6 +50,16 @@ library lookup. It resolves the existing shared model store and owns a resident
 CPU child on loopback. This is a runtime integration, not a linked submodule;
 `KILIX_BONSAI_CPU_HOME` selects an alternate absolute provider directory.
 
+Explicit `qwen-0.8b-no-loop-02` sessions run the kilix-llm command line, not
+its Python package. They use `kilix-llm path --model-id ID` and
+`kilix-llm serve --model-id ID --host 127.0.0.1 --port N --model PATH
+--gpu-layers N`; the second execs llama-server with the catalogue sampler and
+`--reasoning off`. The tested kilix-llm revision is
+`b26cadcdf988547bb5678ec3f0ad2932a5613b1f`, which adds that catalogue entry.
+This is a runtime integration, not a linked submodule; kilix installs kilix-llm
+at its own pinned revision. `KILIX_LLM` or `KILIX_LLM_HOME` selects an
+alternate absolute executable or checkout.
+
 Speech is a local protocol integration rather than a linked C dependency.
 The installed companion supplies `kilix-voiced` and its matching private
 `voicelib` package, including the shared path resolver. Chat requires the

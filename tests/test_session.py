@@ -699,6 +699,54 @@ class ControllerTests(unittest.TestCase):
                 os.close(master)
                 os.close(slave)
 
+    def test_model_file_reaches_session_helper(self):
+        executable = os.environ.get("KVA_CHAT_APP")
+        if not executable:
+            self.skipTest("Interactive binary not supplied")
+        with tempfile.TemporaryDirectory() as root:
+            recorded = Path(root) / "argv.json"
+            master, slave = pty.openpty()
+            fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 80, 640, 480))
+            env = dict(os.environ, TERM="xterm-kitty", KITTYFB_TRANSPORT="inline",
+                       KILIX_AVATAR_SESSION=str(SOURCE / "tests/chat_fixture.py"),
+                       KVA_FIXTURE_COMMANDS=str(Path(root) / "commands.jsonl"),
+                       KVA_FIXTURE_ARGV=str(recorded))
+            process = subprocess.Popen([executable, "--chat", "--silent", "--duration", "8",
+                                        "--model", "qwen-0.8b-no-loop-02",
+                                        "--model-file", "/models/installed.gguf"],
+                                       stdin=slave, stdout=slave, stderr=subprocess.PIPE, env=env)
+            pending = b""
+            probed = quit_sent = False
+            try:
+                deadline = time.monotonic() + 10
+                while process.poll() is None and time.monotonic() < deadline:
+                    if select.select([master], [], [], 0.02)[0]:
+                        pending = (pending + os.read(master, 65536))[-2048:]
+                        match = re.search(rb"\x1b_Gi=(\d+),a=q,", pending)
+                        if match and not probed:
+                            os.write(master, b"\x1b_Gi=" + match[1] + b";OK\x1b\\\x1b[?1;2c")
+                            probed = True
+                        if b"\x1b[?u" in pending:
+                            os.write(master, b"\x1b[?31u\x1b[?1;2c")
+                            pending = b""
+                    if recorded.exists() and not quit_sent:
+                        os.write(master, b"\x1b[113;5u")  # Ctrl+Q.
+                        quit_sent = True
+                if process.poll() is None:
+                    process.kill()
+                _, error = process.communicate(timeout=2)
+                self.assertEqual(process.returncode, 0, error.decode())
+                argv = json.loads(recorded.read_text(encoding="utf-8"))
+            finally:
+                if process.poll() is None:
+                    process.kill()
+                    process.communicate()
+                os.close(master)
+                os.close(slave)
+        start = argv.index("--model")
+        self.assertEqual(argv[start:start + 4], ["--model", "qwen-0.8b-no-loop-02",
+                                                 "--model-file", "/models/installed.gguf"])
+
     def test_piped_initial_text_uses_controlling_terminal(self):
         self.terminal_text_input(piped=True)
 

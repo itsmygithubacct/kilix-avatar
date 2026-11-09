@@ -72,6 +72,13 @@ def main() -> int:
     run(binary, "--duration", "inf", expected=2)
     run(binary, "--ollama", "http://127.0.0.1:11434", expected=2)
     run(binary, "--chat", "--demo", expected=2)
+    assert b"--model-file PATH" in run(binary, "--help").stdout
+    run(binary, "--model-file", "/models/installed.gguf", expected=2)
+    for backend in ((), ("--model", "qwen3:0.6b"), ("--model", "bonsai-8b"),
+                    ("--ollama", "http://127.0.0.1:11434", "--model", "qwen-0.8b-no-loop-02"),
+                    ("--managed-ollama", "--model", "qwen-0.8b-no-loop-02")):
+        refused = run(binary, "--chat", *backend, "--model-file", "/models/installed.gguf", expected=2)
+        assert b"--model-file requires --model qwen-0.8b-no-loop-02" in refused.stderr
     print("avatar smoke tests: PASS")
     return 0
 

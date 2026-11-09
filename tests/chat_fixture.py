@@ -5,6 +5,7 @@ import json
 import os
 import socket
 import struct
+import sys
 
 HEADER = struct.Struct("!4sIII")
 
@@ -14,6 +15,11 @@ def main():
     parser.add_argument("--fd", type=int, required=True)
     args, _ = parser.parse_known_args()
     channel = socket.socket(fileno=args.fd)
+    if os.environ.get("KVA_FIXTURE_ARGV"):
+        record = os.environ["KVA_FIXTURE_ARGV"]
+        with open(record + ".tmp", "w", encoding="utf-8") as handle:
+            json.dump(sys.argv[1:], handle)
+        os.replace(record + ".tmp", record)
     model = "test:local"
 
     def send(kind, turn, text=""):

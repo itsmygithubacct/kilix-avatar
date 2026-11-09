@@ -149,6 +149,7 @@ bool kva_chat_start(kva_chat *chat, const kva_app_config *config, const char *ar
         if (config->ollama != NULL) { args[count++] = "--ollama"; args[count++] = config->ollama; }
         if (config->managed_ollama) args[count++] = "--managed-ollama";
         if (config->model != NULL) { args[count++] = "--model"; args[count++] = config->model; }
+        if (config->model_file != NULL) { args[count++] = "--model-file"; args[count++] = config->model_file; }
         if (config->conversation != NULL) { args[count++] = "--conversation"; args[count++] = config->conversation; }
         if (config->provider != NULL) { args[count++] = "--provider"; args[count++] = config->provider; }
         if (config->voice != NULL) { args[count++] = "--voice"; args[count++] = config->voice; }

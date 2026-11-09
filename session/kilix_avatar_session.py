@@ -31,6 +31,7 @@ from kilix_avatar_microphone import Microphone
 from kilix_avatar_codex import CodexExec, model_catalog
 from kilix_avatar_models import DEFAULT_MODEL, EVALUATED, TIER_LABELS, exact_installed, fitted_default, select_default_model, sizer_executable, wizard_preference
 from kilix_avatar_bonsai import BonsaiRuntime
+from kilix_avatar_kilix_llm import MODELS as KILIX_LLM_MODELS, KilixLlmRuntime
 from kilix_avatar_preferences import VolumePreference
 
 HEADER = struct.Struct("!4sIII")
@@ -354,6 +355,57 @@ class LocalOllama:
             connection.close()
 
 
+def owned_stream(label: str, base_url: str, payload: dict, request: Request):
+    """Bounded OpenAI-compatible SSE from an owned loopback llama-server child."""
+    body = json.dumps(payload, ensure_ascii=False, allow_nan=False).encode("utf-8")
+    connection = LocalOllama(base_url).connect(request)
+    try:
+        connection.request("POST", "/v1/chat/completions", body,
+                           {"Content-Type": "application/json"})
+        response = connection.getresponse()
+        if response.status != 200:
+            raise SessionError(f"{label} returned HTTP {response.status}")
+        completed = False
+        total = 0
+        while True:
+            request.check()
+            line = response.readline(65537)
+            if not line:
+                break
+            total += len(line)
+            if len(line) > 65536 or total > 4 * 1024 * 1024:
+                raise SessionError(f"{label} stream exceeds its limit")
+            if not line.startswith(b"data:"):
+                continue
+            data = line[5:].strip()
+            if data == b"[DONE]":
+                break
+            event = json.loads(data)
+            if not isinstance(event, dict) or event.get("error"):
+                raise SessionError(f"{label} could not finish the response")
+            choices = event.get("choices", [])
+            if not isinstance(choices, list) or len(choices) > 1:
+                raise SessionError(f"Invalid {label} response")
+            for choice in choices:
+                if not isinstance(choice, dict) or not isinstance(choice.get("delta", {}), dict):
+                    raise SessionError(f"Invalid {label} text")
+                content = choice.get("delta", {}).get("content")
+                if content is not None and not isinstance(content, str):
+                    raise SessionError(f"Invalid {label} text")
+                if content:
+                    if completed:
+                        raise SessionError(f"{label} sent text after completing the response")
+                    yield content
+                if choice.get("finish_reason") is not None:
+                    require_completed_reason(choice["finish_reason"])
+                    completed = True
+        request.check()
+        if not completed:
+            raise SessionError(f"{label} stopped before completing the response")
+    finally:
+        connection.close()
+
+
 class LocalBonsai:
     """An owned bonsai-cpu server, with Avatar's cancellable bounded transport."""
 
@@ -370,55 +422,31 @@ class LocalBonsai:
     def stream(self, model: str, messages: list[dict], request: Request):
         if model != "bonsai-8b":
             raise SessionError("This session uses Bonsai 8B; open a new session to change backend")
-        connection = LocalOllama(self.runtime.start(request)).connect(request)
-        body = json.dumps({"model": model, "messages": messages, "stream": True,
-                           "temperature": 0.6, "top_p": 0.95, "top_k": 20,
-                           "max_tokens": 2048}, ensure_ascii=False, allow_nan=False).encode("utf-8")
-        try:
-            connection.request("POST", "/v1/chat/completions", body,
-                               {"Content-Type": "application/json"})
-            response = connection.getresponse()
-            if response.status != 200:
-                raise SessionError(f"Bonsai returned HTTP {response.status}")
-            completed = False
-            total = 0
-            while True:
-                request.check()
-                line = response.readline(65537)
-                if not line:
-                    break
-                total += len(line)
-                if len(line) > 65536 or total > 4 * 1024 * 1024:
-                    raise SessionError("Bonsai stream exceeds its limit")
-                if not line.startswith(b"data:"):
-                    continue
-                data = line[5:].strip()
-                if data == b"[DONE]":
-                    break
-                event = json.loads(data)
-                if not isinstance(event, dict) or event.get("error"):
-                    raise SessionError("Bonsai could not finish the response")
-                choices = event.get("choices", [])
-                if not isinstance(choices, list) or len(choices) > 1:
-                    raise SessionError("Invalid Bonsai response")
-                for choice in choices:
-                    if not isinstance(choice, dict) or not isinstance(choice.get("delta", {}), dict):
-                        raise SessionError("Invalid Bonsai text")
-                    content = choice.get("delta", {}).get("content")
-                    if content is not None and not isinstance(content, str):
-                        raise SessionError("Invalid Bonsai text")
-                    if content:
-                        if completed:
-                            raise SessionError("Bonsai sent text after completing the response")
-                        yield content
-                    if choice.get("finish_reason") is not None:
-                        require_completed_reason(choice["finish_reason"])
-                        completed = True
-            request.check()
-            if not completed:
-                raise SessionError("Bonsai stopped before completing the response")
-        finally:
-            connection.close()
+        yield from owned_stream("Bonsai", self.runtime.start(request), {
+            "model": model, "messages": messages, "stream": True,
+            "temperature": 0.6, "top_p": 0.95, "top_k": 20, "max_tokens": 2048}, request)
+
+
+class LocalKilixLlm:
+    """An owned kilix-llm server, sharing Bonsai's bounded transport."""
+
+    def __init__(self, model: str, model_file: str | None = None):
+        self.runtime = KilixLlmRuntime(model, model_file)
+
+    def models(self, request: Request) -> list[str]:
+        self.runtime.start(request)
+        return [self.runtime.model_id]
+
+    def close(self):
+        self.runtime.close()
+
+    def stream(self, model: str, messages: list[dict], request: Request):
+        if model != self.runtime.model_id:
+            raise SessionError(f"This session uses {self.runtime.model_id}; open a new session to change backend")
+        # No sampler fields: kilix-llm serve applies its catalogue sampler, and
+        # serves with reasoning off because Avatar never passes --think.
+        yield from owned_stream("kilix-llm", self.runtime.start(request), {
+            "model": model, "messages": messages, "stream": True, "max_tokens": 2048}, request)
 
 
 class ManagedOllama:
@@ -978,7 +1006,7 @@ class Session:
             self.speech.close()
             if self.worker:
                 self.worker.join(timeout=2)
-            if isinstance(self.backend, LocalBonsai):
+            if isinstance(self.backend, (LocalBonsai, LocalKilixLlm)):
                 self.backend.close()
             self.history.close()
             self.channel.close()
@@ -1066,6 +1094,7 @@ def main() -> int:
     parser.add_argument("--ollama")
     parser.add_argument("--managed-ollama", action="store_true")
     parser.add_argument("--model")
+    parser.add_argument("--model-file")
     parser.add_argument("--conversation")
     parser.add_argument("--no-voice", action="store_true")
     parser.add_argument("--provider", default="auto")
@@ -1074,10 +1103,14 @@ def main() -> int:
     args = parser.parse_args()
     if args.managed_ollama and args.ollama:
         parser.error("choose either --managed-ollama or --ollama")
+    if args.model_file is not None and (args.ollama or args.managed_ollama or args.model not in KILIX_LLM_MODELS):
+        parser.error("--model-file requires a kilix-llm --model, without --ollama or --managed-ollama")
     os.umask(0o077)
     channel = socket.socket(fileno=args.fd)
     try:
         backend = (LocalBonsai() if args.model == "bonsai-8b" and not args.ollama and not args.managed_ollama else
+                   LocalKilixLlm(args.model, args.model_file)
+                   if args.model in KILIX_LLM_MODELS and not args.ollama and not args.managed_ollama else
                    ManagedOllama() if args.managed_ollama else
                    LocalOllama(args.ollama or "http://127.0.0.1:11434",
                                cpu_default=not args.ollama and args.model in (None,"codex")))

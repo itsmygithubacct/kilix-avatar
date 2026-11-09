@@ -2,6 +2,14 @@
 
 ## Unreleased — 0.1.0
 
+- Support explicit `--model qwen-0.8b-no-loop-02` through one owned
+  `kilix-llm serve` child on a free loopback port. It runs on CPU with
+  thinking off unless `KILIX_AVATAR_LLM_GPU_LAYERS` opts in, and shares
+  Bonsai's bounded, cancellable stream reader. `--model-file` selects an
+  installed copy; otherwise kilix-llm's store is used. A missing or
+  wrong-size file names the model wizard and `kilix-llm pull`, and nothing is
+  downloaded. Shutdown stops the whole child process group, including a
+  llama-server that outlives kilix-llm's launcher.
 - Add a saved 0–100% Avatar conversation-volume slider with dragging, wheel
   and keyboard controls, including changes during playback. Keep shared
   system-announcement and intro/outro gain separate.
