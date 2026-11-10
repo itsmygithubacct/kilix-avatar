@@ -65,8 +65,8 @@ def gpu_layers() -> int:
 
 def check_file(model_id: str, path: str) -> str:
     record = MODELS[model_id]
-    repair = (f"Install it with the Kilix model wizard (kilix wizard --all) or "
-              f"kilix-llm pull --model-id {model_id}; Avatar never downloads models.")
+    repair = ("Install it with the model wizard "
+              f"(kilix models install {model_id}). Avatar never downloads models.")
     try:
         info = os.stat(path)
     except FileNotFoundError:

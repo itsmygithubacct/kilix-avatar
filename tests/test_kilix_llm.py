@@ -236,12 +236,12 @@ class RuntimeTests(unittest.TestCase):
                     self.runtime(str(path)).start(session.Request())
                 text = str(caught.exception)
                 self.assertIn(message, text)
-                self.assertIn("kilix wizard", text)
-                self.assertIn(f"kilix-llm pull --model-id {MODEL}", text)
+                self.assertIn(f"kilix models install {MODEL}", text)
+                self.assertNotIn("pull", text)
         (self.root / "directory.gguf").mkdir()
         with self.assertRaisesRegex(RuntimeError, "not a model file"):
             self.runtime(str(self.root / "directory.gguf")).start(session.Request())
-        with self.assertRaisesRegex(RuntimeError, "is missing.*kilix-llm pull"):
+        with self.assertRaisesRegex(RuntimeError, f"is missing.*kilix models install {MODEL}"):
             self.runtime().start(session.Request())
         self.assertEqual(self.fake.invocations(), [["path", "--model-id", MODEL]])
 
@@ -582,8 +582,8 @@ class HelperTests(unittest.TestCase):
         path = self.root / "later.gguf"
         channel, process = self.helper("--model", MODEL, "--model-file", str(path))
         error = self.until(channel, session.ERROR)[-1]
-        self.assertIn("kilix wizard", error[2])
-        self.assertIn(f"kilix-llm pull --model-id {MODEL}", error[2])
+        self.assertIn(f"kilix models install {MODEL}", error[2])
+        self.assertNotIn("pull", error[2])
         model_file(path)
         channel.send(session.packet(session.REFRESH, 1))
         self.assertEqual(self.until(channel, session.READY)[-1][2], MODEL)

@@ -280,9 +280,9 @@ conversation, on CPU (`--gpu-layers 0`) and with thinking off, and stops it
 and the llama-server it starts on exit. Replies use kilix-llm's catalogue
 sampler. `--model-file` names an installed copy, such as the Kilix content
 asset; without it Avatar asks `kilix-llm path` for kilix-llm's own store. The
-file must exist and be exactly 833592416 bytes. Avatar never downloads it:
-install it with the Kilix model wizard or
-`kilix-llm pull --model-id qwen-0.8b-no-loop-02`. kilix-llm also needs its CPU
+file must exist and be exactly 833592416 bytes. Avatar never downloads it.
+Install it with the model wizard (`kilix models install qwen-0.8b-no-loop-02`),
+which also delivers its licence notices. kilix-llm also needs its CPU
 runtime (`kilix-llm build`). Avatar finds kilix-llm through `KILIX_LLM` (an
 absolute executable), `KILIX_LLM_HOME` (a checkout containing its `kilix-llm`
 launcher), `PATH`, `$KILIX_LLM_PREFIX/bin/kilix-llm` (where kilix-95 also
