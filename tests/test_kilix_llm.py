@@ -40,6 +40,15 @@ if sys.argv[1] == "path":
         time.sleep(60)
     print(os.path.join(os.environ["FAKE_KILIX_LLM_STORE"], "qwen-0.8b-no-loop-02.gguf"))
     sys.exit(0)
+if sys.argv[1] == "build":
+    if mode == "build-fail":
+        sys.stderr.write("kilix-llm: cannot build yet - missing: cmake\n")
+        sys.exit(4)
+    if mode == "build-stall":
+        with open(os.environ["FAKE_KILIX_LLM_PIDS"], "a") as handle:
+            handle.write(f"{os.getpid()}\n")
+        time.sleep(60)
+    sys.exit(0)
 if sys.argv[1] != "serve":
     sys.exit(9)
 if mode == "fail":
@@ -136,10 +145,17 @@ class FakeKilixLlm:
                     "FAKE_KILIX_LLM_STORE": str(self.store), "FAKE_KILIX_LLM_PIDS": str(self.pids),
                     "FAKE_KILIX_LLM_REQUESTS": str(self.requests)}
 
-    def invocations(self):
+    def all_invocations(self):
         if not self.log.exists():
             return []
         return [json.loads(line) for line in self.log.read_text(encoding="utf-8").splitlines()]
+
+    def invocations(self):
+        """Everything but the first-use `build --if-needed` that precedes each serve."""
+        return [call for call in self.all_invocations() if call[0] != "build"]
+
+    def builds(self):
+        return [call for call in self.all_invocations() if call[0] == "build"]
 
     def processes(self):
         if not self.pids.exists():
@@ -327,6 +343,43 @@ class RuntimeTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "session has closed"):
             runtime.start(session.Request())
         self.assertEqual(len(self.fake.invocations()), 1)
+
+    def test_build_runs_before_serve_on_the_matching_backend(self):
+        path = model_file(self.root / "installed.gguf")
+        self.runtime(path).start(session.Request())
+        self.assertEqual(self.fake.builds(), [["build", "--backend", "cpu", "--if-needed"]])
+        self.assertEqual([call[0] for call in self.fake.all_invocations()], ["build", "serve"])
+        with mock.patch.dict(os.environ, {"KILIX_AVATAR_LLM_GPU_LAYERS": "99"}):
+            self.runtime(path).start(session.Request())
+        self.assertEqual(self.fake.builds()[-1], ["build", "--backend", "vulkan", "--if-needed"])
+
+    def test_missing_model_is_refused_before_any_build(self):
+        with self.assertRaisesRegex(RuntimeError, "is missing"):
+            self.runtime(str(self.root / "absent.gguf")).start(session.Request())
+        self.assertEqual(self.fake.all_invocations(), [])
+
+    def test_failed_build_is_reported_and_serve_never_starts(self):
+        os.environ["FAKE_KILIX_LLM_MODE"] = "build-fail"
+        with self.assertRaisesRegex(RuntimeError, r"could not build its cpu runtime .*status 4.*missing: cmake"):
+            self.runtime(model_file(self.root / "installed.gguf")).start(session.Request())
+        self.assertEqual(self.fake.invocations(), [])
+
+    def test_slow_build_announces_once_and_cancel_stops_it(self):
+        os.environ["FAKE_KILIX_LLM_MODE"] = "build-stall"
+        runtime = self.runtime(model_file(self.root / "installed.gguf"))
+        notices = []
+        runtime.status = notices.append
+        request = session.Request()
+        with mock.patch.object(kilix_llm, "BUILD_NOTICE_AFTER", 0.2):
+            worker, outcome = self.start_in_background(runtime, request)
+            self.assertTrue(wait_for(lambda: len(notices) == 1 and len(self.fake.processes()) == 1))
+            request.cancel()
+            worker.join(timeout=3)
+        self.assertFalse(worker.is_alive())
+        self.assertIsInstance(outcome.get("error"), session.Cancelled)
+        self.assertEqual(notices, ["Building kilix-llm's CPU runtime for first use (a few minutes, once)..."])
+        self.assertTrue(wait_for(lambda: not alive(self.fake.processes()[0])))
+        self.assertEqual(self.fake.invocations(), [])
 
     def test_close_stops_launcher_and_server_and_removes_log(self):
         runtime = self.runtime(model_file(self.root / "installed.gguf"))

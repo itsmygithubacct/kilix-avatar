@@ -10,6 +10,13 @@
   wrong-size file names the model wizard and `kilix-llm pull`, and nothing is
   downloaded. Shutdown stops the whole child process group, including a
   llama-server that outlives kilix-llm's launcher.
+- Before that `serve`, run `kilix-llm build --if-needed` for the matching
+  backend, so the serve start timeout only covers loading. Provisioning
+  compiles nothing. When the first chat with the model has to build the
+  runtime (minutes on a small CPU, once), Avatar shows "Building kilix-llm's
+  CPU runtime for first use". The build has its own hour-long limit, and
+  cancelling or closing the session stops the compiler's process group. A
+  missing model file is still refused before anything is built.
 - Add a saved 0–100% Avatar conversation-volume slider with dragging, wheel
   and keyboard controls, including changes during playback. Keep shared
   system-announcement and intro/outro gain separate.

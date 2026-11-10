@@ -20,6 +20,10 @@ MODELS = {
     "qwen-0.8b-no-loop-02": {"title": "Qwen3.5 0.8B no-loop 02", "size": 833592416},
 }
 LOAD_TIMEOUT = 300.0
+# Provisioning compiles nothing: the first start builds kilix-llm's runtime,
+# which takes minutes on a small CPU. Later starts find it current at once.
+BUILD_TIMEOUT = 3600.0
+BUILD_NOTICE_AFTER = 1.0
 PATH_TIMEOUT = 30.0
 STOP_TIMEOUT = 5.0
 
@@ -174,6 +178,8 @@ class KilixLlmRuntime:
         self.process: subprocess.Popen | None = None
         self.port = 0
         self.directory = None
+        # Optional callable for a one-line status while a first-use build runs.
+        self.status = None
 
     @property
     def base_url(self) -> str:
@@ -198,6 +204,8 @@ class KilixLlmRuntime:
             if self.directory is None:
                 self.directory = tempfile.TemporaryDirectory(prefix="kilix-avatar-kilix-llm-")
             log = Path(self.directory.name) / "kilix-llm-serve.log"
+            self.build_runtime(program, layers, check, log)
+            check()
             self.port = free_port()
             argv = [program, "serve", "--model-id", self.model_id, "--host", "127.0.0.1",
                     "--port", str(self.port), "--model", path, "--gpu-layers", str(layers)]
@@ -214,6 +222,44 @@ class KilixLlmRuntime:
             return self.base_url
         finally:
             self.lock.release()
+
+    def build_runtime(self, program: str, layers: int, check, log: Path) -> None:
+        """Build the runtime serve needs, so LOAD_TIMEOUT only covers loading.
+
+        `kilix-llm build --if-needed` is a no-op when the runtime is built for
+        kilix-llm's pin. Otherwise it compiles once, in its own process group so
+        cancelling or closing the session stops the compiler too.
+        """
+        backend = "cpu" if layers == 0 else "vulkan"
+        title = MODELS[self.model_id]["title"]
+        with open(log, "ab") as output:
+            process = subprocess.Popen([program, "build", "--backend", backend, "--if-needed"],
+                                       stdin=subprocess.DEVNULL, stdout=output,
+                                       stderr=subprocess.STDOUT, start_new_session=True)
+        started = time.monotonic()
+        announced = False
+        try:
+            while True:
+                check()
+                try:
+                    status = process.wait(timeout=0.1)
+                    break
+                except subprocess.TimeoutExpired:
+                    elapsed = time.monotonic() - started
+                    if not announced and elapsed > BUILD_NOTICE_AFTER and self.status is not None:
+                        announced = True
+                        self.status(f"Building kilix-llm's {backend.upper()} runtime for first use "
+                                    "(a few minutes, once)...")
+                    if elapsed > BUILD_TIMEOUT:
+                        raise RuntimeError(f"kilix-llm did not build its {backend} runtime within "
+                                           f"{BUILD_TIMEOUT / 60:.0f} minutes") from None
+        finally:
+            stop_group(process)
+        if status != 0:
+            with open(log, "rb") as handle:
+                detail = tail(handle)
+            raise RuntimeError(f"kilix-llm could not build its {backend} runtime for {title} "
+                               f"(status {status})" + (f": {detail}" if detail else ""))
 
     def store_path(self, program: str, check) -> str:
         """Ask kilix-llm where its own store keeps the model; `path` never fetches."""

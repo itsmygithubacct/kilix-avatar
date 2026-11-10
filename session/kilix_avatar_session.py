@@ -821,6 +821,8 @@ class Session:
             if self.lazy_default:
                 self.models=list(EVALUATED)+["codex"]
                 self.send(MODELS,turn,"\n".join(self.models))
+            if isinstance(self.backend, LocalKilixLlm):
+                self.backend.runtime.status = lambda message: self.send(STATUS, turn, message)
             models = self.backend.models(request)
             request.check()
             if self.lazy_default and self.model is None and isinstance(self.backend, LocalOllama):
