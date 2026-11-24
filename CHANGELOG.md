@@ -2,6 +2,18 @@
 
 ## Unreleased — 0.1.0
 
+- Support explicit `--model d3llm-llada`, the d3LLM-LLaDA 8B text diffusion
+  model, through one owned `kilix-chat serve` child.
+  - It runs on a free loopback port in its own process group, and Avatar
+    speaks to it with its Ollama transport.
+  - The model file comes from the shared diffusion folder or `--model-file`.
+    It is refused when it is missing, the wrong size or a symlink, and nothing
+    is downloaded.
+  - `KILIX_AVATAR_CHAT_MAX_TOKENS` and `KILIX_AVATAR_CHAT_DEVICE` are bounded
+    opt-ins.
+  - kilix-chat's error text, such as "not enough free GPU memory", reaches
+    the chat. A foreign Ollama server's text still does not.
+  - Shutdown stops the child's whole process group.
 - Support explicit `--model qwen-0.8b-no-loop-02` through one owned
   `kilix-llm serve` child on a free loopback port. It runs on CPU with
   thinking off unless `KILIX_AVATAR_LLM_GPU_LAYERS` opts in, and shares

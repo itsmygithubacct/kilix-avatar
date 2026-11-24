@@ -32,6 +32,7 @@ from kilix_avatar_codex import CodexExec, model_catalog
 from kilix_avatar_models import DEFAULT_MODEL, EVALUATED, TIER_LABELS, exact_installed, fitted_default, select_default_model, sizer_executable, wizard_preference
 from kilix_avatar_bonsai import BonsaiRuntime
 from kilix_avatar_kilix_llm import MODELS as KILIX_LLM_MODELS, KilixLlmRuntime
+from kilix_avatar_kilix_chat import MODELS as KILIX_CHAT_MODELS, KilixChatRuntime
 from kilix_avatar_preferences import VolumePreference
 
 HEADER = struct.Struct("!4sIII")
@@ -206,6 +207,8 @@ class LocalOllama:
         self.host = "127.0.0.1" if host == "localhost" else host
         self.port = port
         self.cpu_default = cpu_default
+        # Owned servers explain their failures; a foreign server's text is not shown.
+        self.error_detail = False
 
     def connect(self, request: Request) -> http.client.HTTPConnection:
         class Connection(http.client.HTTPConnection):
@@ -335,6 +338,10 @@ class LocalOllama:
                     raise SessionError("Model stream exceeds its limit")
                 event = json.loads(line)
                 if not isinstance(event, dict) or event.get("error"):
+                    detail = event.get("error") if isinstance(event, dict) and self.error_detail else None
+                    if isinstance(detail, str) and clean_text(detail).strip():
+                        raise SessionError("The model could not finish the response: "
+                                           + clean_text(detail).strip()[:300])
                     raise SessionError("The model could not finish the response")
                 message = event.get("message", {})
                 if not isinstance(message, dict):
@@ -447,6 +454,37 @@ class LocalKilixLlm:
         # serves with reasoning off because Avatar never passes --think.
         yield from owned_stream("kilix-llm", self.runtime.start(request), {
             "model": model, "messages": messages, "stream": True, "max_tokens": 2048}, request)
+
+
+class LocalKilixChat:
+    """An owned kilix-chat server for a text diffusion model, spoken to as Ollama."""
+
+    def __init__(self, model: str, model_file: str | None = None):
+        self.runtime = KilixChatRuntime(model, model_file)
+        self.ollama = LocalOllama("http://127.0.0.1:11434")
+        self.ollama.port = 0  # Set from the owned server; never the system Ollama.
+        self.ollama.error_detail = True
+        self.model_records: dict = {}
+
+    def served(self, request: Request) -> None:
+        self.ollama.port = self.runtime.start(request)
+
+    def models(self, request: Request) -> list[str]:
+        self.served(request)
+        names = self.ollama.models(request)
+        self.model_records = self.ollama.model_records
+        if self.runtime.model_id not in names:
+            raise SessionError(f"kilix-chat did not list {self.runtime.model_id}")
+        return [self.runtime.model_id]
+
+    def close(self):
+        self.runtime.close()
+
+    def stream(self, model: str, messages: list[dict], request: Request):
+        if model != self.runtime.model_id:
+            raise SessionError(f"This session uses {self.runtime.model_id}; open a new session to change backend")
+        self.served(request)
+        yield from self.ollama.stream(model, messages, request)
 
 
 class ManagedOllama:
@@ -1008,7 +1046,7 @@ class Session:
             self.speech.close()
             if self.worker:
                 self.worker.join(timeout=2)
-            if isinstance(self.backend, (LocalBonsai, LocalKilixLlm)):
+            if isinstance(self.backend, (LocalBonsai, LocalKilixLlm, LocalKilixChat)):
                 self.backend.close()
             self.history.close()
             self.channel.close()
@@ -1105,14 +1143,17 @@ def main() -> int:
     args = parser.parse_args()
     if args.managed_ollama and args.ollama:
         parser.error("choose either --managed-ollama or --ollama")
-    if args.model_file is not None and (args.ollama or args.managed_ollama or args.model not in KILIX_LLM_MODELS):
-        parser.error("--model-file requires a kilix-llm --model, without --ollama or --managed-ollama")
+    if args.model_file is not None and (args.ollama or args.managed_ollama or
+                                        args.model not in {**KILIX_LLM_MODELS, **KILIX_CHAT_MODELS}):
+        parser.error("--model-file requires a kilix-llm or kilix-chat --model, without --ollama or --managed-ollama")
     os.umask(0o077)
     channel = socket.socket(fileno=args.fd)
     try:
         backend = (LocalBonsai() if args.model == "bonsai-8b" and not args.ollama and not args.managed_ollama else
                    LocalKilixLlm(args.model, args.model_file)
                    if args.model in KILIX_LLM_MODELS and not args.ollama and not args.managed_ollama else
+                   LocalKilixChat(args.model, args.model_file)
+                   if args.model in KILIX_CHAT_MODELS and not args.ollama and not args.managed_ollama else
                    ManagedOllama() if args.managed_ollama else
                    LocalOllama(args.ollama or "http://127.0.0.1:11434",
                                cpu_default=not args.ollama and args.model in (None,"codex")))

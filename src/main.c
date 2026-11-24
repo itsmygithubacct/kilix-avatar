@@ -24,6 +24,9 @@ static void usage(FILE *stream)
         "                          (default chat uses local Ollama and may pull Qwen3 0.6B)\n"
         "  --model-file PATH       installed GGUF for --model qwen-0.8b-no-loop-02,\n"
         "                          served by kilix-llm (default: kilix-llm's store)\n"
+        "                          or for --model d3llm-llada, a text diffusion model\n"
+        "                          served by kilix-chat (default: the puzzllm\n"
+        "                          diffusion folder)\n"
         "  --conversation NAME     opt in to a private saved conversation\n"
         "                          (chat is temporary by default)\n"
         "  --say TEXT              speak TEXT, or submit it in chat mode\n"
@@ -104,10 +107,11 @@ static bool read_standard_input(char *buffer, size_t capacity)
     return used > 0u && memchr(buffer, 0, used) == NULL && kva_utf8_validate(buffer, used);
 }
 
-/* Model ids the chat helper serves through an owned kilix-llm child. */
+/* Model ids the chat helper serves through an owned kilix-llm or kilix-chat child. */
 static bool kilix_llm_model(const char *model)
 {
-    return model != NULL && strcmp(model, "qwen-0.8b-no-loop-02") == 0;
+    return model != NULL && (strcmp(model, "qwen-0.8b-no-loop-02") == 0 ||
+                             strcmp(model, "d3llm-llada") == 0);
 }
 
 static int option_value(int argc, char **argv, int *index, const char **value)
@@ -268,8 +272,8 @@ int main(int argc, char **argv)
     }
     if (config.model_file != NULL &&
         (config.ollama != NULL || config.managed_ollama || !kilix_llm_model(config.model))) {
-        (void)fputs("kilix-avatar: --model-file requires --model qwen-0.8b-no-loop-02, "
-                    "without --ollama or --managed-ollama\n", stderr);
+        (void)fputs("kilix-avatar: --model-file requires --model qwen-0.8b-no-loop-02 "
+                    "or d3llm-llada, without --ollama or --managed-ollama\n", stderr);
         return 2;
     }
     if (config.chat && config.demo) {

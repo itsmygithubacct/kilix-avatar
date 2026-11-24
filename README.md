@@ -291,6 +291,35 @@ looks), then `~/.local/bin/kilix-llm`.
 kilix-llm's Vulkan runtime (`kilix-llm build --backend vulkan`). Avatar's
 memory sizing assumes CPU.
 
+### d3LLM, a text diffusion model, through kilix-chat
+
+`kilix-avatar --chat --model d3llm-llada [--model-file PATH]` talks to
+[d3LLM](https://github.com/hao-ai-lab/d3LLM)-LLaDA 8B. That is LLaDA distilled to
+settle many tokens per denoising step. Ollama and llama-server cannot run text
+diffusion models. So Avatar starts one
+[kilix-chat](https://github.com/itsmygithubacct/kilix-chat) `serve` child, on a
+free loopback port with its own process group, and uses the same bounded
+Ollama transport it uses for Ollama. The session stops that process group on
+exit.
+
+- **The model file** is `d3LLM_LLaDA.Q4_K_M.gguf` (4,925,226,656 bytes). Avatar
+  looks for it in the shared diffusion folder: `$PUZZLLM_DIFFUSION_MODELS`,
+  else `$XDG_DATA_HOME/puzzllm/diffusion`, else
+  `~/.local/share/puzzllm/diffusion`. `--model-file` names another copy.
+  Avatar never downloads it. Get it from puzzllm's Downloads page.
+- **A missing file** is refused before kilix-chat starts, as are a wrong-size
+  file and a symlink.
+- **kilix-chat** is found through `KILIX_CHAT` (an absolute executable), then
+  `PATH`, then `~/.local/bin/kilix-chat`. kilix-chat needs
+  `llama-diffusion-cli`.
+- **Reply length:** replies are 256 tokens unless `KILIX_AVATAR_CHAT_MAX_TOKENS`
+  (8 to 4096) says otherwise. Each reply costs about one forward pass per
+  denoising step over the whole reply, and kilix-chat's d3LLM preset uses an
+  eighth as many steps as tokens.
+- **Device:** `KILIX_AVATAR_CHAT_DEVICE=Vulkan1` picks the llama.cpp device.
+- **Errors:** kilix-chat's own messages are shown in the chat, such as when GPU
+  memory is held by another model. Errors from a foreign Ollama server are not.
+
 ## Deterministic rendering and tests
 
 A fixed seed and timestamp produce a reproducible offline frame without a

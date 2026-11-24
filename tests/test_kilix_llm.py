@@ -598,7 +598,7 @@ class HelperTests(unittest.TestCase):
                 _, process = self.helper(*extra)
                 _, error = process.communicate(timeout=10)
                 self.assertEqual(process.returncode, 2)
-                self.assertIn(b"--model-file requires a kilix-llm --model", error)
+                self.assertIn(b"--model-file requires a kilix-llm or kilix-chat --model", error)
         self.assertEqual(self.fake.invocations(), [])
 
 
