@@ -31,9 +31,10 @@ def voice_installation():
     storage = Path(os.environ.get("KILIX_STORAGE_HOME", home / "kilix"))
     data = Path(os.environ.get("KILIX_DATA_HOME", storage / "data"))
     candidates.append(data / "voice/runtime/current/bin/kilix-voiced")
-    candidates += [here.parents[2] / "bin/kilix-voiced",
-                   here.parents[2] / "kilix-voice/kilix-voiced",
-                   here.parents[3] / "kilix-voice/kilix-voiced"]
+    # A short checkout path can have fewer ancestors than the installed tree.
+    if len(here.parents) > 2:
+        candidates.append(here.parents[2] / "bin/kilix-voiced")
+    candidates.extend(parent / "kilix-voice/kilix-voiced" for parent in here.parents[2:4])
     source = os.environ.get("GPU_TERMINAL_SOURCE_HOME")
     if source:
         candidates.append(Path(source) / "kilix-apps/kilix-voice/kilix-voiced")

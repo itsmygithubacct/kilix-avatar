@@ -17,6 +17,11 @@ from kilix_avatar_voice import (SpeechFilter, SpeechScheduler, phrase_end,
 
 
 class SystemVoiceTests(unittest.TestCase):
+    def test_short_checkout_path_still_finds_the_managed_runtime(self):
+        with patch("kilix_avatar_voice.__file__", "/src/session/kilix_avatar_voice.py"):
+            self.test_managed_runtime_is_found_without_local_bin_on_path()
+
+
     def test_managed_runtime_is_found_without_local_bin_on_path(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
