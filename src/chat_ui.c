@@ -144,6 +144,7 @@ static void draw_empty(sr_canvas *frame, chat_layout layout)
 static const char *model_label(const char *model)
 {
     if (strcmp(model, "codex") == 0) return "Codex";
+    if (strcmp(model, "qwen3.5-4b-q4km") == 0) return "Qwen3.5-4B Q4_K_M · llama.cpp";
     if (strcmp(model, "qwen3:0.6b") == 0) return "Low / Fast · Qwen 0.6B";
     if (strcmp(model, "qwen3:4b-instruct-2507-q4_K_M") == 0) return "Medium / Mid · Qwen 4B";
     if (strcmp(model, "qwen3:8b") == 0) return "High / Slow · Qwen 8B";

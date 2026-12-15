@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import http.client
+import json
 import os
 from pathlib import Path
 import re
@@ -16,7 +17,11 @@ import time
 
 # Catalogue entries Avatar serves through `kilix-llm serve`. kilix-llm checks
 # the size again; Avatar checks first so a missing file names its installers.
+QWEN = "qwen3.5-4b-q4km"
+QWEN_FILE = "Qwen3.5-4B-Q4_K_M.gguf"
+QWEN_MANIFEST = "555b4751e90246426c9b1d98fc5a86966c29cd566da1d770f72d003203366587"
 MODELS = {
+    QWEN: {"title": "Qwen3.5-4B Q4_K_M", "size": 2_740_937_888, "context": 32768},
     "qwen-0.8b-no-loop-02": {"title": "Qwen3.5 0.8B no-loop 02", "size": 833592416},
 }
 LOAD_TIMEOUT = 300.0
@@ -197,9 +202,17 @@ class KilixLlmRuntime:
             if self.process is not None and self.process.poll() is None:
                 return self.base_url
             self.stop()
-            program = executable()
             layers = gpu_layers()
-            path = check_file(self.model_id, self.model_file or self.store_path(program, check))
+            if self.model_id == QWEN:
+                program = ["kilix", "llama"]
+                # Even an explicit --model-file cannot skip receipt verification.
+                path = self.store_path(program, check)
+                if self.model_file is not None and path != self.model_file:
+                    raise RuntimeError("Choose the shared Qwen file verified by Kilix.")
+            else:
+                program = [executable()]
+                path = self.model_file or self.store_path(program, check)
+            path = check_file(self.model_id, path)
             check()
             if self.directory is None:
                 self.directory = tempfile.TemporaryDirectory(prefix="kilix-avatar-kilix-llm-")
@@ -207,8 +220,10 @@ class KilixLlmRuntime:
             self.build_runtime(program, layers, check, log)
             check()
             self.port = free_port()
-            argv = [program, "serve", "--model-id", self.model_id, "--host", "127.0.0.1",
+            argv = [*program, "serve", "--model-id", self.model_id, "--host", "127.0.0.1",
                     "--port", str(self.port), "--model", path, "--gpu-layers", str(layers)]
+            if self.model_id == QWEN:
+                argv.extend(["--ctx", str(MODELS[QWEN]["context"])])
             # Its own process group: a terminal Ctrl-C does not reach it, and
             # stop signals the launcher and llama-server together.
             with open(log, "ab") as output:
@@ -223,7 +238,7 @@ class KilixLlmRuntime:
         finally:
             self.lock.release()
 
-    def build_runtime(self, program: str, layers: int, check, log: Path) -> None:
+    def build_runtime(self, program: list[str], layers: int, check, log: Path) -> None:
         """Build the runtime serve needs, so LOAD_TIMEOUT only covers loading.
 
         `kilix-llm build --if-needed` is a no-op when the runtime is built for
@@ -233,7 +248,7 @@ class KilixLlmRuntime:
         backend = "cpu" if layers == 0 else "vulkan"
         title = MODELS[self.model_id]["title"]
         with open(log, "ab") as output:
-            process = subprocess.Popen([program, "build", "--backend", backend, "--if-needed"],
+            process = subprocess.Popen([*program, "build", "--backend", backend, "--if-needed"],
                                        stdin=subprocess.DEVNULL, stdout=output,
                                        stderr=subprocess.STDOUT, start_new_session=True)
         started = time.monotonic()
@@ -261,14 +276,17 @@ class KilixLlmRuntime:
             raise RuntimeError(f"kilix-llm could not build its {backend} runtime for {title} "
                                f"(status {status})" + (f": {detail}" if detail else ""))
 
-    def store_path(self, program: str, check) -> str:
-        """Ask kilix-llm where its own store keeps the model; `path` never fetches."""
+    def store_path(self, program: list[str], check) -> str:
+        """Locate local weights without fetching anything."""
         title = MODELS[self.model_id]["title"]
+        shared = self.model_id == QWEN
+        argv = ["kilix", "models", "verify", QWEN] if shared else [*program, "path", "--model-id", self.model_id]
+        timeout = 300.0 if shared else PATH_TIMEOUT
         with tempfile.TemporaryFile() as output, tempfile.TemporaryFile() as errors:
-            process = subprocess.Popen([program, "path", "--model-id", self.model_id],
+            process = subprocess.Popen(argv,
                                        stdin=subprocess.DEVNULL, stdout=output, stderr=errors,
                                        start_new_session=True)
-            deadline = time.monotonic() + PATH_TIMEOUT
+            deadline = time.monotonic() + timeout
             try:
                 while True:
                     check()
@@ -278,15 +296,28 @@ class KilixLlmRuntime:
                     except subprocess.TimeoutExpired:
                         if time.monotonic() > deadline:
                             raise RuntimeError(f"kilix-llm did not report the {title} path "
-                                               f"within {PATH_TIMEOUT:.0f} seconds") from None
+                                               f"within {timeout:.0f} seconds") from None
             finally:
                 stop_group(process)
             if status != 0:
+                if shared:
+                    raise RuntimeError(f"Cannot verify {title}. Run kilix models install {QWEN} in a terminal.")
                 detail = tail(errors)
                 raise RuntimeError(f"kilix-llm could not report the {title} path (status {status})"
                                    + (f": {detail}" if detail else ""))
             output.seek(0)
             raw = output.read(4097)
+        if shared:
+            try:
+                record = json.loads(raw)
+                path = Path(record["root"]) / "assets" / QWEN / QWEN_FILE
+                if (record["verified"] == QWEN and record["manifest_digest"] == QWEN_MANIFEST
+                        and record["declared_files_verified"] == 2
+                        and path.is_absolute() and not path.is_symlink()):
+                    return str(path)
+            except (KeyError, TypeError, ValueError):
+                pass
+            raise RuntimeError("Kilix did not verify the expected Qwen3.5-4B revision.")
         try:
             lines = raw.decode("utf-8").splitlines()
         except UnicodeError:

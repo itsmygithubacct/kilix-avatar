@@ -180,6 +180,62 @@ class RuntimeTests(unittest.TestCase):
         self.addCleanup(runtime.close)
         return runtime
 
+    def shared_qwen(self):
+        model_id = kilix_llm.QWEN
+        file = self.fake.store / "assets" / model_id / kilix_llm.QWEN_FILE
+        file.parent.mkdir(parents=True)
+        model_file(file, 2_740_937_888)
+        command = self.fake.executable.with_name("kilix")
+        command.write_text(f"#!{sys.executable} -I\n" + """
+import json, os, sys
+if sys.argv[1:] == ["models", "verify", "qwen3.5-4b-q4km"]:
+    print(os.environ["FAKE_QWEN_RECORD"])
+    sys.exit(int(os.getenv("FAKE_QWEN_EXIT", "0")))
+if sys.argv[1] != "llama":
+    sys.exit(81)
+os.execv(os.environ["KILIX_LLM"], ["kilix-llm", *sys.argv[2:]])
+""")
+        command.chmod(0o755)
+        env = {"PATH": str(command.parent) + os.pathsep + os.environ["PATH"],
+               "FAKE_QWEN_RECORD": json.dumps(dict(verified=model_id, root=str(self.fake.store),
+                                                   manifest_digest=kilix_llm.QWEN_MANIFEST,
+                                                   declared_files_verified=2))}
+        patcher = mock.patch.dict(os.environ, env)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return file
+
+    def test_qwen_4b_serves_the_verified_file_with_full_context(self):
+        path = self.shared_qwen()
+        backend = session.LocalKilixLlm(kilix_llm.QWEN)
+        self.addCleanup(backend.close)
+        self.assertEqual(backend.models(session.Request()), [kilix_llm.QWEN])
+        response = backend.stream(kilix_llm.QWEN, [{"role": "user", "content": "Hello"}], session.Request())
+        self.assertEqual("".join(response), "Hello, 猫.")
+        argv, = self.fake.invocations()
+        for key, wanted in (("--model", str(path)), ("--model-id", kilix_llm.QWEN),
+                            ("--ctx", "32768"), ("--host", "127.0.0.1")):
+            self.assertEqual(argv[argv.index(key) + 1], wanted)
+
+    def test_qwen_4b_refuses_unverified_or_different_files_before_build(self):
+        path = self.shared_qwen()
+        runtime = kilix_llm.KilixLlmRuntime(kilix_llm.QWEN, str(path))
+        self.addCleanup(runtime.close)
+        with mock.patch.dict(os.environ, FAKE_QWEN_EXIT="2"):
+            with self.assertRaisesRegex(RuntimeError, "kilix models install"):
+                runtime.start(session.Request())
+        with mock.patch.dict(os.environ, FAKE_QWEN_RECORD="{}"):
+            with self.assertRaisesRegex(RuntimeError, "revision"):
+                runtime.start(session.Request())
+        other = kilix_llm.KilixLlmRuntime(kilix_llm.QWEN, str(self.root / "other.gguf"))
+        self.addCleanup(other.close)
+        with self.assertRaisesRegex(RuntimeError, "shared Qwen file"):
+            other.start(session.Request())
+        path.write_bytes(b"short")
+        with self.assertRaisesRegex(RuntimeError, "incomplete"):
+            runtime.start(session.Request())
+        self.assertEqual(self.fake.all_invocations(), [])
+
     def test_serve_argv_is_cpu_without_thinking_and_child_is_resident(self):
         path = model_file(self.root / "installed.gguf")
         runtime = self.runtime(path)

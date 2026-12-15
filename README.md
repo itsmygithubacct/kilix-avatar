@@ -432,3 +432,12 @@ never argv. Known key values are redacted from Avatar logs. Do not paste keys in
 chat or memory files. `GPU_TERMINAL_HOME` relocates Avatar's storage with Kilix.
 
 The execution adapter follows the [official Codex non-interactive interface](https://developers.openai.com/codex/noninteractive/).
+
+### Qwen3.5-4B Q4_K_M with llama.cpp
+
+Run `kilix models install qwen3.5-4b-q4km` in a terminal to review the licence
+and choose whether to install the shared model. Then start
+`kilix-avatar --chat --model qwen3.5-4b-q4km`. This option uses Kilix to
+verify the receipt and files before starting one local server at context
+32,768. An explicit model file must match the verified copy. Avatar keeps
+the CPU default. Set `KILIX_AVATAR_LLM_GPU_LAYERS=99` to use Vulkan.

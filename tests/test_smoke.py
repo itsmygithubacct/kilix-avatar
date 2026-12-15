@@ -73,6 +73,7 @@ def main() -> int:
     run(binary, "--ollama", "http://127.0.0.1:11434", expected=2)
     run(binary, "--chat", "--demo", expected=2)
     assert b"--model-file PATH" in run(binary, "--help").stdout
+    assert b"--model qwen3.5-4b-q4km" in run(binary, "--help").stdout
     run(binary, "--model-file", "/models/installed.gguf", expected=2)
     for backend in ((), ("--model", "qwen3:0.6b"), ("--model", "bonsai-8b"),
                     ("--ollama", "http://127.0.0.1:11434", "--model", "qwen-0.8b-no-loop-02"),
